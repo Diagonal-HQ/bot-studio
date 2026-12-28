@@ -160,7 +160,19 @@ await page.evaluate((url) => import(url), new URL("/dist/styles.js", process.env
 await page.waitForTimeout(200);
 assert.notEqual(await picture(), plain);
 assert.equal(await page.locator("bot-avatar").getByRole("img", { name: "scout, done" }).count(), 1);
-ok("avatars alone, then with the other styles");
+const again = await page.evaluate(() => {
+  const avatar = document.querySelector("bot-avatar"), seen = [];
+  const look = () => ((c) => seen.push([c.ariaLabel, c.style.height, c.width]))(avatar.shadowRoot.querySelector("canvas"));
+  avatar.setAttribute("state", "failed");
+  look();
+  avatar.setAttribute("size", "30");
+  look();
+  avatar.bot = { v: 1, seed: "atlas" };
+  look();
+  return seen;
+});
+assert.deepEqual(again, [["scout, failed", "60px", 56], ["scout, failed", "30px", 28], ["atlas, failed", "30px", 28]]);
+ok("avatars alone, then with the other styles, and changed in place");
 
 assert.deepEqual(errors, []);
 await browser.close();

@@ -15,10 +15,12 @@ No images and no dependencies: every bot is drawn in code. Apps need no build st
 | `bot-studio/distinct` | 1.1 KB more | A new bot that looks like none of the team |
 | `bot-studio/tables` | 1.0 KB more | Every option, range and colour, for an editor of your own |
 
-## Use it in a web app
+[Install](#install) · [Names and recipes](#names-and-recipes) · [`<bot-avatar>`](#bot-avatar) · [`<bot-studio>`](#bot-studio-1) · [Frameworks](#frameworks) · [Without the elements](#without-the-elements) · [Good to know](#good-to-know) · [Work on it](#work-on-it)
+
+## Install
 
 ```sh
-npm install github:owenconti/bot-studio
+npm install github:owenconti/bot-studio#v0.2.0
 ```
 
 ```html
@@ -29,7 +31,50 @@ npm install github:owenconti/bot-studio
 </script>
 ```
 
-And on the page where people customise theirs:
+Without npm or a bundler, load it from a CDN:
+
+```html
+<script type="module" src="https://cdn.jsdelivr.net/gh/owenconti/bot-studio@v0.2.0/dist/index.js"></script>
+```
+
+## Names and recipes
+
+Anywhere a bot is asked for, give one of these:
+
+| | |
+| --- | --- |
+| A name | `scout` |
+| A recipe: the name, and only what was changed | `{ v: 1, seed: "scout", o: { top: "cap" } }` |
+| That recipe as JSON | `'{"v":1,"seed":"scout","o":{"top":"cap"}}'` |
+
+A recipe is all you need to save. `seed` is the name, `mix` is there once someone has pressed Shuffle, `o` holds the changes, and `v` is the version of the rules ([docs/VERSIONS.md](docs/VERSIONS.md)).
+
+**Use an ID that never changes as the name.** The name decides the whole robot, so renaming a bot gives it a new face. If yours can be renamed, seed them with an ID and show the name beside it:
+
+```html
+<bot-avatar bot="bot_a1b2c3" aria-hidden="true"></bot-avatar> Scout
+```
+
+Names are taken exactly: `scout`, `Scout` and `scout ` are three different robots. Any text works, emoji included.
+
+**Two names can look alike.** There are ten base characters and 13 colours, so it happens as a team grows. See [`distinct`](#a-bot-unlike-the-others).
+
+## `<bot-avatar>`
+
+| Attribute | |
+| --- | --- |
+| `bot` | A name or a recipe as JSON. The `bot` property also takes a recipe as an object: `avatar.bot = recipe`. |
+| `state` | `idle` (the default, blinks), `working` (moves), `approval`, `question`, `done`, `failed` or `offline`. The last five hold still. |
+| `size` | Height in pixels, a plain number, 32 by default. The width is the height divided by 1.08. Under 24 only the head is drawn, so the eyes stay readable. |
+
+Change any of them and it draws itself again. It has a clear background and stands still for people who ask for less motion.
+
+- A screen reader says the name and state, as "scout, working". Add `aria-hidden="true"` when they are written beside it, or when the name is an ID.
+- Resize it with `size`. CSS `width` and `height` don't change the picture.
+- `bot` can be set as a property but not read back.
+- It takes no room until the script has loaded. To stop the page from jumping, hold its place: `bot-avatar:not(:defined) { display: inline-block; width: 30px; height: 32px; }`
+
+## `<bot-studio>`
 
 ```html
 <bot-studio bot="scout"></bot-studio>
@@ -42,7 +87,29 @@ And on the page where people customise theirs:
 </script>
 ```
 
-They are ordinary HTML elements, so they work in any framework. In React 19:
+People can shuffle, pick from nine variations, choose parts, colours and one of six styles, move sliders, and drag the eyes or head on the robot itself. "Keep when shuffling" locks its shape, face, extras or colour. Undo goes back 100 steps, with ⌘Z or Ctrl+Z too (add Shift to redo). It fits from 360 pixels wide and follows a light or dark page.
+
+| | |
+| --- | --- |
+| `bot` | The bot to edit, as for an avatar. As a property it can also be read. |
+| `named` | An attribute that adds a name field. Leave it out when your app decides the name. |
+| `change` event | The recipe, as `event.detail`, once something settles: save on this one. Undo and redo fire it too. |
+| `input` event | The same while a slider, a drag or typing is still moving: for a live preview. |
+| `recipe` | The current recipe. |
+| `undo()`, `redo()` | The buttons, from code. |
+| `--bot-accent`, `--bot-radius`, `--bot-font` | CSS variables to match your app. Other colours follow the page's text colour. |
+
+- Your app saves the recipe; the editor stores nothing.
+- Setting `bot` from code fires no event. Setting a different bot also clears the undo history, while handing back the recipe from `change` leaves it alone.
+- Typing a new name starts a new bot and drops the changes made to the old one. Undo brings them back.
+- The state buttons only change the preview. They aren't part of the recipe.
+- Recipes from a newer version keep the options this one doesn't know.
+
+**Pencil, pixel, neon and riso are a file of their own.** The editor offers them, so import `bot-studio/styles` on every page that shows bots, not just the editor's. Without it they are drawn glossy.
+
+## Frameworks
+
+They are ordinary HTML elements, so they work anywhere. In React 19:
 
 ```tsx
 import "bot-studio";
@@ -53,39 +120,91 @@ import type {} from "bot-studio/react"; // JSX types, once anywhere
 <bot-studio bot={bot} onchange={(e) => setBot(e.detail)} />
 ```
 
-`bot` takes a name, a saved recipe, or that recipe as JSON.
+- **React:** the event is `onchange`, all lower case. React 18 and older pass only text to custom elements: give `bot={JSON.stringify(recipe)}`, and listen with `addEventListener` through a ref.
+- **Vue:** tell the compiler they aren't Vue components: `isCustomElement: (tag) => tag.startsWith("bot-")`.
+- **Import it before setting the `bot` property.** One set while the script is still loading is ignored. The attribute works at any time, so use that if you load the script late.
+- **Server rendering:** importing it on a server is safe, but the elements stay empty until the page's script runs. Use [`svg`](#svg) for a bot in the HTML itself.
 
-| `<bot-avatar>` | |
-| --- | --- |
-| `state` | `idle` (blinks), `working` (moves), `approval`, `question`, `done`, `failed`, `offline` |
-| `size` | Height in pixels, 32 by default. Under 24 only the head is drawn, so the eyes stay readable. |
+## Without the elements
 
-A screen reader says the bot's name and state. Add `aria-hidden="true"` when the name is beside it.
-
-| `<bot-studio>` | |
-| --- | --- |
-| `named` | Adds a name field. Leave it out when your app decides the name. |
-| `change`, `input` | Events with the recipe as `detail`: once something settles, and while it moves. |
-| `recipe`, `undo()`, `redo()` | The current recipe, and the buttons from code. |
-| `--bot-accent`, `--bot-radius`, `--bot-font` | CSS variables. Other colours follow the page's text colour, light or dark. |
-
-If people can choose pencil, pixel, neon or riso, import `bot-studio/styles` wherever bots show. Without it those bots are glossy.
-
-Needs a browser from mid-2023 or later, or Node 22.
-
-### Without the elements
+### On a canvas
 
 ```js
 import { draw, POSES } from "bot-studio";
-import { distinct } from "bot-studio/distinct";
-import { svg } from "bot-studio/svg";
 
-draw(canvas.getContext("2d"), "scout", 256, POSES.done[0]);
-svg("scout", { state: "done", size: 64 });     // works in Node too
-distinct("helper", team, { hue: 52 });         // `team` is a list of bots; every new one is orange
+const ratio = devicePixelRatio;
+canvas.width = Math.round((64 / 1.08) * ratio);
+canvas.height = 64 * ratio;
+draw(canvas.getContext("2d"), "scout", canvas.height, POSES.done[0], 64);
 ```
 
-For an editor of your own, `bot-studio/tables` lists what there is to change (`NUMBERS`, `PARTS`, `COLOURS`), tells you what a bot has (`design(bot)`) and makes a recipe fit to save (`tidy(bot)`).
+`draw(ctx, bot, height, pose, size)` draws one frame from the canvas's top left. `height` is in the canvas's own pixels, and `size` is the height it shows at, which decides how much detail to draw. It doesn't clear the canvas first; use `ctx.translate` to move the bot. `POSES` has each state's frames: four for `working`, two for `idle`, one for the rest.
+
+### SVG
+
+```js
+import { svg } from "bot-studio/svg";
+import "bot-studio/styles"; // only if your bots use them
+
+svg("scout", { state: "done", size: 64 }); // "<svg …>"
+```
+
+Works in Node and in browsers. It is a still picture: the first frame of the state, `idle` and 64 pixels tall unless you say. Names are escaped, so the result is safe to put in a page. Some email programs don't show SVGs; turn it into a PNG for those.
+
+### A bot unlike the others
+
+```js
+import { distinct } from "bot-studio/distinct";
+
+const recipe = distinct("bot_a1b2c3", team, { hue: 52 }); // save this
+```
+
+`team` is a list of the bots to differ from. It returns the name's own robot when that is different enough, and otherwise the most different of eight rolls, so a big team can still end up with two alike. The last argument is for what every bot should share: here, orange bodies.
+
+Save what it returns. It depends on the team it was given, so asking again later may give another robot. The bots already in the team never change. A team of 60 takes about 50 ms.
+
+`difference(a, b)` says how different two bots look when small; under `ALIKE` (0.073) they are hard to tell apart. Neither looks at the style a bot is drawn in.
+
+### Your own editor
+
+```js
+import { NUMBERS, PARTS, COLOURS, design, tidy } from "bot-studio/tables";
+
+design("scout").top;                                      // "twin"
+tidy({ seed: "scout", o: { headW: 99 } });                // {"v":1,"seed":"scout","o":{"headW":45}}
+```
+
+| | |
+| --- | --- |
+| `PARTS` | Each part's key, label, group and options: `top`, `side`, `eyes`, `visor`, `chest` and `skin` (the style). |
+| `NUMBERS` | Each number's key, label, least, most, heading and group: sizes, positions, and the colours below. |
+| `COLOURS` | The 13 body colours, as hue, strength and lightness: the keys `hue`, `chroma` and `light`. `glow` is the hue of the eyes. |
+| `GROUPS` | The names of the groups, which the others give by position. |
+| `design(bot)` | Every value a bot ends up with, by key. |
+| `tidy(bot)` | A recipe fit to save: numbers in range, empty things left out, unknown options kept. |
+
+## Good to know
+
+- **Browsers:** Chrome and Edge 111, Safari 16.2 and Firefox 121 (December 2023) or later, going by the features it uses. Its tests run in Chrome. On a server, Node 20 or later.
+- **Content-Security-Policy:** avatars need nothing special. The editor puts its styles in a `<style>` element, so `style-src` must allow `'unsafe-inline'`, or it shows up without any styling.
+- **Any text is a bot.** A misspelt or broken recipe isn't an error: it is taken as a name, and gives a robot you didn't expect. An unknown state stands idle.
+- **Updating:** npm keeps the version you installed. Change the tag to get another.
+- **Installing from GitHub** makes npm fetch this project's build tools for a moment. They don't end up in your app.
+- **What a name gives never changes** within a recipe version. How a bot is painted may improve between releases.
+
+### Coming from 0.1
+
+Saved recipes and names give the same bots. In code:
+
+| 0.1 | Now |
+| --- | --- |
+| `import "bot-studio"` for the editor | `import "bot-studio/studio"` |
+| `await loadBots()`, then `bots.draw`, `bots.svg`, `bots.distinct` | Import `draw`, `svg` or `distinct` directly; nothing to wait for |
+| `bots.draw(ctx, bot, 256, { state })` | `draw(ctx, bot, 256, POSES[state][0])` |
+| `bots.catalog`, `bots.design`, `bots.tidy` | `bot-studio/tables` |
+| `<bot-avatar label="">` | `<bot-avatar aria-hidden="true">` |
+| `bots.studio()`, the Blood library, the command line, `bots.wasm` | Gone |
+| `'wasm-unsafe-eval'` in your security policy | Not needed |
 
 ## Work on it
 
