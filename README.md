@@ -10,11 +10,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/owenconti/bot-studio/tags"><img alt="Version" src="https://img.shields.io/github/v/tag/owenconti/bot-studio?label=version&color=0891b2"></a>
+  <a href="https://www.npmjs.com/package/@diagonal-hq/bot-studio"><img alt="npm" src="https://img.shields.io/npm/v/@diagonal-hq/bot-studio?color=0891b2"></a>
   <img alt="4.4 KB zipped" src="https://img.shields.io/badge/size-4.4_KB_zipped-0891b2">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-0891b2">
   <img alt="TypeScript types included" src="https://img.shields.io/badge/types-included-0891b2">
-  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/owenconti/bot-studio?color=0891b2"></a>
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/Diagonal-HQ/bot-studio?color=0891b2"></a>
 </p>
 
 <p align="center">
@@ -63,21 +63,18 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 With npm:
 
 ```sh
-npm install github:owenconti/bot-studio#v0.3.0
+npm install @diagonal-hq/bot-studio
 ```
 
 ```js
-import "bot-studio";
+import "@diagonal-hq/bot-studio";
 ```
 
 Or from a CDN, with nothing to install or build:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/gh/owenconti/bot-studio@v0.3.0/dist/index.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@diagonal-hq/bot-studio@0.4.0/dist/index.js"></script>
 ```
-
-> [!NOTE]
-> npm installs it straight from GitHub, so it fetches this project's build tools for a moment. They don't end up in your app. To update, change the tag.
 
 ## Usage
 
@@ -146,7 +143,7 @@ Anywhere a bot is asked for, you can give a name, a recipe, or that recipe as a 
 <bot-studio bot="scout"></bot-studio>
 
 <script type="module">
-  import "bot-studio/studio";
+  import "@diagonal-hq/bot-studio/studio";
   document.querySelector("bot-studio").addEventListener("change", (e) => {
     save(e.detail); // {"v":1,"seed":"scout","o":{"top":"cap"}}
   });
@@ -158,7 +155,7 @@ People can shuffle, pick from nine variations, choose parts, colours and one of 
 Your app saves the recipe; the editor stores nothing. To carry on with a saved bot, hand it back: `studio.bot = recipe`.
 
 > [!IMPORTANT]
-> The editor offers all six styles, but pencil, pixel, neon and riso are a file of their own. Add `import "bot-studio/styles"` on every page that shows bots, not just the editor's. Without it they are drawn glossy.
+> The editor offers all six styles, but pencil, pixel, neon and riso are a file of their own. Add `import "@diagonal-hq/bot-studio/styles"` on every page that shows bots, not just the editor's. Without it they are drawn glossy.
 
 ### Downloads
 
@@ -173,7 +170,7 @@ They save the state shown in the preview, 512 pixels tall. The code behind them 
 Or do it from a button of your own:
 
 ```js
-import { download } from "bot-studio/export";
+import { download } from "@diagonal-hq/bot-studio/export";
 
 button.onclick = () => download("scout", "gif", { state: "working" }); // scout-working.gif
 ```
@@ -223,7 +220,7 @@ An apostrophe in the name ends a single-quoted attribute early. Write it as `&#3
   <img src="docs/styles.png" alt="One robot in each style: gloss, flat, pencil, pixel, neon and riso" width="600">
 </p>
 
-`pencil`, `pixel`, `neon` and `riso` need `import "bot-studio/styles"`. An option that doesn't exist is ignored, and the name decides.
+`pencil`, `pixel`, `neon` and `riso` need `import "@diagonal-hq/bot-studio/styles"`. An option that doesn't exist is ignored, and the name decides.
 
 The ten base characters aren't an option. The name picks one, and the numbers below change its shape.
 
@@ -352,7 +349,7 @@ Other colours follow the page's text colour.
 Draws a bot on a canvas of your own.
 
 ```js
-import { draw, POSES } from "bot-studio";
+import { draw, POSES } from "@diagonal-hq/bot-studio";
 
 const ratio = devicePixelRatio;
 canvas.width = Math.round((64 / 1.08) * ratio);
@@ -367,8 +364,8 @@ draw(canvas.getContext("2d"), "scout", canvas.height, POSES.done[0], 64);
 Returns a bot as an SVG string, in Node or a browser.
 
 ```js
-import { svg } from "bot-studio/svg";
-import "bot-studio/styles"; // only if your bots use them
+import { svg } from "@diagonal-hq/bot-studio/svg";
+import "@diagonal-hq/bot-studio/styles"; // only if your bots use them
 
 svg("scout", { state: "done", size: 64 }); // "<svg …>"
 ```
@@ -380,7 +377,7 @@ It is a still picture: the first frame of the state, `idle` and 64 pixels tall u
 Turns a bot into a file, in the browser. Nothing is sent anywhere.
 
 ```js
-import { download, picture } from "bot-studio/export";
+import { download, picture } from "@diagonal-hq/bot-studio/export";
 
 await download("scout", "png");                                         // saves scout.png
 await download("scout", "png", { size: 1024, name: "profile" });        // saves profile.png
@@ -398,7 +395,7 @@ const file = await picture("scout", "png", { size: 256 });              // a Blo
 | `name` | The bot's name and state | For `download`: the file's name, without its ending. |
 
 - **GIF edges:** each dot of a GIF is solid or clear, so a clear one has slightly rough edges, and the glow of `neon` is cut short. Give it a `background` to smooth them.
-- **Styles:** import `bot-studio/styles` if your bots use them, as for avatars. The editor already does.
+- **Styles:** import `@diagonal-hq/bot-studio/styles` if your bots use them, as for avatars. The editor already does.
 - **Where downloads are blocked:** a sandboxed frame needs `allow-downloads`, and some apps with a web view inside ignore downloads. Use `picture` there and save the file your own way.
 - **On a server,** use [`svg`](#svg). The others need a browser's canvas.
 
@@ -407,7 +404,7 @@ const file = await picture("scout", "png", { size: 256 });              // a Blo
 Makes a bot that looks like none of the others.
 
 ```js
-import { distinct } from "bot-studio/distinct";
+import { distinct } from "@diagonal-hq/bot-studio/distinct";
 
 const recipe = distinct("bot_a1b2c3", team, { hue: 52, chroma: 0.17, light: 0.72 }); // save this
 ```
@@ -426,7 +423,7 @@ The bots already in the team never change. A team of 60 takes about 50 ms.
 Every option, range and colour, for an editor of your own.
 
 ```js
-import { NUMBERS, PARTS, COLOURS, design, tidy } from "bot-studio/tables";
+import { NUMBERS, PARTS, COLOURS, design, tidy } from "@diagonal-hq/bot-studio/tables";
 
 design("scout").top;                                      // "twin"
 tidy({ seed: "scout", o: { headW: 99 } });                // {"v":1,"seed":"scout","o":{"headW":45}}
@@ -448,9 +445,9 @@ Both elements are standard HTML, so they work in any framework. Import them befo
 ### React
 
 ```tsx
-import "bot-studio";
-import "bot-studio/studio";
-import type {} from "bot-studio/react"; // JSX types, once anywhere
+import "@diagonal-hq/bot-studio";
+import "@diagonal-hq/bot-studio/studio";
+import type {} from "@diagonal-hq/bot-studio/react"; // JSX types, once anywhere
 
 <bot-avatar bot={bot} state="working" size={32} />
 <bot-studio bot={bot} onchange={(e) => setBot(e.detail)} />
@@ -476,13 +473,13 @@ Import only what a page needs. Sizes are zipped, and each is on top of the first
 
 | Module | Size | Contents |
 | --- | --- | --- |
-| `bot-studio` | 4.4 KB | `<bot-avatar>` and `draw` |
-| `bot-studio/studio` | 6.7 KB | `<bot-studio>`, the editor. Brings `styles` with it |
-| `bot-studio/styles` | 2.3 KB | Pencil, pixel, neon and riso, beside gloss and flat |
-| `bot-studio/svg` | 1.8 KB | `svg` |
-| `bot-studio/export` | 1.7 KB | `download` and `picture`. Brings `svg` with it |
-| `bot-studio/distinct` | 1.1 KB | `distinct` and `difference` |
-| `bot-studio/tables` | 1.0 KB | Options, ranges and colours |
+| `@diagonal-hq/bot-studio` | 4.4 KB | `<bot-avatar>` and `draw` |
+| `@diagonal-hq/bot-studio/studio` | 6.7 KB | `<bot-studio>`, the editor. Brings `styles` with it |
+| `@diagonal-hq/bot-studio/styles` | 2.3 KB | Pencil, pixel, neon and riso, beside gloss and flat |
+| `@diagonal-hq/bot-studio/svg` | 1.8 KB | `svg` |
+| `@diagonal-hq/bot-studio/export` | 1.7 KB | `download` and `picture`. Brings `svg` with it |
+| `@diagonal-hq/bot-studio/distinct` | 1.1 KB | `distinct` and `difference` |
+| `@diagonal-hq/bot-studio/tables` | 1.0 KB | Options, ranges and colours |
 
 ## Compatibility
 
@@ -505,4 +502,4 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) has the
 
 ## Licence
 
-[MIT](LICENSE) © Owen Conti
+[MIT](LICENSE) © Diagonal

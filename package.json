@@ -1,12 +1,29 @@
 {
-  "name": "bot-studio",
-  "version": "0.3.0",
+  "name": "@diagonal-hq/bot-studio",
+  "version": "0.4.0",
   "description": "Little robots drawn from a name, in under 5 KB, and an editor to customise them. No images, no dependencies.",
+  "keywords": [
+    "avatar",
+    "avatars",
+    "robot",
+    "bot",
+    "agent",
+    "generative",
+    "identicon",
+    "web-components",
+    "custom-elements",
+    "canvas",
+    "svg",
+    "gif"
+  ],
   "license": "MIT",
+  "author": "Diagonal",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/owenconti/bot-studio.git"
+    "url": "git+https://github.com/Diagonal-HQ/bot-studio.git"
   },
+  "homepage": "https://github.com/Diagonal-HQ/bot-studio#readme",
+  "bugs": "https://github.com/Diagonal-HQ/bot-studio/issues",
   "type": "module",
   "sideEffects": [
     "./dist/index.js",
@@ -52,12 +69,16 @@
   "files": [
     "dist"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "check": "tsc -p js",
     "test": "node js/build.mjs test",
     "build": "node js/build.mjs",
     "demo": "node js/build.mjs demo",
-    "pictures": "node docs/pictures.mjs"
+    "pictures": "node docs/pictures.mjs",
+    "prepublishOnly": "npm test"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

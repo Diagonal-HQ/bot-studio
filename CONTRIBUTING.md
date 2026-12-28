@@ -14,7 +14,7 @@ npm run demo       # http://127.0.0.1:4177
 npm run pictures   # draws the README's pictures again
 ```
 
-Commit `dist/` along with your change: apps install it straight from GitHub, with no build step.
+Commit `dist/` along with your change, so a branch or commit can be installed straight from GitHub too.
 
 ## Layout
 
@@ -48,3 +48,11 @@ Tests check that `core.ts` and `tables.ts` agree, and that the README lists ever
 ## Background
 
 Bot Studio began in [Blood](https://blood-lang.org), compiled to WebAssembly. Plain JavaScript draws the same bots in 600 bytes less, starts sooner, and works on sites that don't allow WebAssembly.
+
+## Releasing
+
+For maintainers with access to the `@diagonal-hq` organisation on npm:
+
+1. Set the new version in `package.json` and in the README's CDN link, run `npm install` to update the lockfile, and commit.
+2. `npm publish`. It builds and runs every test first.
+3. `git tag v0.0.0 && git push origin main v0.0.0`, with the real version.
