@@ -51,11 +51,15 @@ Bot Studio began in [Blood](https://blood-lang.org), compiled to WebAssembly. Pl
 
 ## Releasing
 
-1. Set the new version in `package.json` and in the README's CDN link, run `npm install` to update the lockfile, and commit.
-2. `git tag v0.0.0 && git push origin main v0.0.0`, with the real version.
+From `main`, with everything committed:
 
-The [Publish](.github/workflows/publish.yml) action then runs every test and publishes to npm. It stops if the tag and `package.json` disagree.
+```sh
+npm run release -- patch             # or minor, major, or a version such as 1.2.3
+npm run release -- patch --dry-run   # runs the tests and changes nothing
+```
 
-To try it without publishing, run it by hand from the Actions tab on a branch.
+It sets the version in `package.json`, the lockfile and the README, runs the tests, commits, tags and pushes. The tag starts the [Publish](.github/workflows/publish.yml) action, which runs every test and publishes to npm. It stops if the tag and `package.json` disagree.
+
+To try the action without publishing, run it by hand from the Actions tab on a branch.
 
 There is no npm token. npm trusts the action itself, as a [trusted publisher](https://docs.npmjs.com/trusted-publishers) in the package's settings: organisation `Diagonal-HQ`, repository `bot-studio`, workflow `publish.yml`, with `npm publish` allowed. Renaming the file or the repository means setting that up again.
