@@ -1,6 +1,7 @@
 /** Types for the elements in React 19's JSX. Add `import type {} from "bot-studio/react"` once, anywhere. */
 import type { DetailedHTMLProps, HTMLAttributes } from "react";
-import type { Bot, BotAvatar, BotStudio, Recipe, State } from "./index";
+import type { Bot, BotAvatar, Recipe, State } from "./core.js";
+import type { BotStudio } from "./studio.js";
 type Tag<T, P> = Omit<DetailedHTMLProps<HTMLAttributes<T>, T>, keyof P> & P;
 declare module "react" {
     namespace JSX {
@@ -9,7 +10,6 @@ declare module "react" {
                 bot: Bot;
                 state?: State;
                 size?: number;
-                label?: string;
             }>;
             "bot-studio": Tag<BotStudio, {
                 bot: Bot;

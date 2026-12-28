@@ -12,7 +12,7 @@ await page.goto(process.env.PAGE);
 const studio = page.locator("bot-studio");
 await studio.getByRole("button", { name: "Shuffle" }).waitFor();
 const recipe = () => studio.evaluate((e) => e.recipe);
-const design = () => page.evaluate(async () => (await (await import("/dist/index.js")).loadBots()).design(document.querySelector("bot-studio").recipe));
+const design = () => page.evaluate(async () => (await import("/dist/tables.js")).design(document.querySelector("bot-studio").recipe));
 const ok = (what) => console.log("ok", what);
 const tab = (name) => studio.getByRole("tab", { name }).click();
 const button = (name) => studio.getByRole("button", { name, exact: true });
@@ -99,11 +99,20 @@ for (const t of ["Shape", "Face", "Extras", "Colour", "Style", "Looks"]) {
 for (const s of ["working", "approval", "question", "done", "failed", "offline", "idle"]) await studio.locator(".chip", { hasText: s }).click();
 await page.locator("#add").click();
 assert.equal(await page.locator("bot-avatar").count(), 8);
-await page.waitForFunction(() => [...document.querySelectorAll("bot-avatar")].every((a) => a.shadowRoot.querySelector("span").style.backgroundImage));
+// Every avatar has a robot on it, once each one's canvas has been filled.
+await page.waitForFunction(
+  () =>
+    [...document.querySelectorAll("bot-avatar")].every((a) => {
+      const c = a.shadowRoot.querySelector("canvas");
+      return c.getContext("2d").getImageData(0, 0, c.height, c.height).data.some((v) => v);
+    }),
+  null,
+  { timeout: 5000 },
+);
 const moved = await page.evaluate(async () => {
-  const face = document.querySelector("bot-avatar").shadowRoot.querySelector("span"), seen = new Set();
+  const face = document.querySelector("bot-avatar").shadowRoot.querySelector("canvas"), seen = new Set();
   for (let i = 0; i < 30; i++) {
-    seen.add(face.style.backgroundPositionX);
+    seen.add(face.style.objectPosition);
     await new Promise((r) => setTimeout(r, 40));
   }
   return seen.size;
@@ -113,7 +122,10 @@ ok("every tab and state; avatars play their frames");
 
 await page.emulateMedia({ reducedMotion: "reduce" });
 await page.waitForTimeout(300);
-assert.equal(await page.evaluate(() => document.querySelector("bot-avatar").shadowRoot.querySelector("span").style.backgroundPositionX), "0px");
+const still = () => page.evaluate(() => document.querySelector("bot-avatar").shadowRoot.querySelector("canvas").style.objectPosition);
+const held = await still();
+await page.waitForTimeout(600);
+assert.equal(await still(), held);
 await page.emulateMedia({ reducedMotion: null });
 await page.setViewportSize({ width: 360, height: 900 });
 for (const t of ["Shape", "Face", "Extras", "Colour", "Style", "Looks"]) {
@@ -126,6 +138,19 @@ await page.locator("#theme").click();
 await tab("Style");
 await shot("light");
 ok("still with reduced motion; fits 360 px; light");
+
+// A page that only shows bots: the other styles are a file of their own, and avatars take them up when they arrive.
+const alone = `<!doctype html><link rel="icon" href="data:,"><bot-avatar bot='{"seed":"scout","o":{"skin":"neon"}}' state="done" size="60"></bot-avatar><script type="module">import "/dist/index.js";</script>`;
+await page.route("**/alone", (r) => r.fulfill({ contentType: "text/html", body: alone }));
+await page.goto(new URL("/alone", process.env.PAGE).href);
+const picture = () => page.evaluate(() => document.querySelector("bot-avatar").shadowRoot?.querySelector("canvas")?.toDataURL().length ?? 0);
+await page.waitForFunction(() => document.querySelector("bot-avatar").shadowRoot?.querySelector("canvas")?.toDataURL().length > 3000, null, { timeout: 5000 });
+const plain = await picture();
+await page.evaluate((url) => import(url), new URL("/dist/styles.js", process.env.PAGE).href);
+await page.waitForTimeout(200);
+assert.notEqual(await picture(), plain);
+assert.equal(await page.locator("bot-avatar").getByRole("img", { name: "scout, done" }).count(), 1);
+ok("avatars alone, then with the other styles");
 
 assert.deepEqual(errors, []);
 await browser.close();

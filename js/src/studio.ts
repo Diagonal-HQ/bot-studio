@@ -1,40 +1,63 @@
 /** `<bot-studio bot="scout">`: the whole editor. Fires `input` while something moves and `change` once it settles, each
- *  with the recipe as `event.detail`. What every control means is decided in `bots/studio.blood`; the controls
- *  themselves are built from the module's catalogue, so a new part, number or style shows up here by itself. */
-import { loadBots, widthOf, type Bot, type Bots, type Recipe, type Snapshot, type State, type StudioSession } from "./engine";
+ *  with the recipe as `event.detail`. The controls are built from `tables.ts`, so a new part, number or style shows up
+ *  here by itself. */
+import { draw, POSES, ready, type Bot, type Pose, type Recipe, type State } from "./core.js";
+import "./styles.js";
 import css from "./studio.css";
+import { COLOURS, design, fit, GROUPS, NUMBERS, PARTS, tidy } from "./tables.js";
 
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
 const STAGE = 280;
 const SIZES = [18, 24, 32, 44];
 const LOOKS = "Looks";
+const TABS = [LOOKS, ...GROUPS];
+const COLOUR = 3;
+const STYLE = 4;
 
-type Props = Record<string, unknown>;
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Props = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...kids: (Node | string)[]): HTMLElementTagNameMap[K] {
   const e = document.createElement(tag);
   for (const [k, v] of Object.entries(props)) {
-    if (k in e) (e as unknown as Props)[k] = v;
+    if (k in e) (e as unknown as typeof props)[k] = v;
     else e.setAttribute(k, String(v));
   }
   e.append(...kids);
   return e;
 }
-const density = () => Math.min(3, Math.max(2, globalThis.devicePixelRatio || 2));
+const section = (title: string, ...kids: Node[]) => el("div", { className: "section", role: "group", ariaLabel: title }, el("div", { className: "legend" }, title), ...kids);
+const choices = (title: string, className: string, kids: Node[]) => el("fieldset", { className: "section" }, el("legend", {}, title), el("div", { className }, ...kids));
+const same = (a: Recipe, b: Recipe) => JSON.stringify(a) === JSON.stringify(b);
+const chance = (share: number) => Math.random() < share;
+const any = (n: number) => Math.floor(Math.random() * n);
+/** Ears and horns under a wide hat. Never put together for you; choose both yourself and you get both. */
+const clash = (bot: Recipe) => {
+  const { top, side } = design(bot);
+  return /ears|horns/.test(side as string) && !/none|antenna|fin/.test(top as string);
+};
+const painted = ([hue, chroma, light]: readonly number[]) => ({ hue, chroma, light });
 let made = 0;
 
 export class BotStudio extends Base {
   static observedAttributes = ["bot", "named"];
   #root: ShadowRoot;
-  #bots?: Bots;
-  #session?: StudioSession;
-  #now?: Snapshot;
-  /** Bring what's on show up to date with a snapshot. */
-  #refresh: ((s: Snapshot) => void)[] = [];
+  #recipe?: Recipe;
+  #past: Recipe[] = [];
+  #future: Recipe[] = [];
+  /** The recipe before a slider, a drag or a name began, so the whole movement is one step to undo. */
+  #before?: Recipe;
+  #locks = new Set<number>();
+  #variations: Recipe[] = [];
+  #state: State = "idle";
+  /** What brings the controls up to date with the recipe. */
+  #refresh: (() => void)[] = [];
   #tab = LOOKS;
-  #stage?: CanvasRenderingContext2D;
+  #built = false;
+  #stage?: HTMLCanvasElement;
   #sizes?: HTMLElement;
-  #look = { x: 0, y: 0 };
-  #dragging = false;
+  /** Where the bot looks, from -1 to 1 each way. */
+  #look = [0, 0];
+  #pose: number[] = [];
+  #step = 0;
+  #due = 0;
   #frame = 0;
   #timer = 0;
   #late = 0;
@@ -42,7 +65,7 @@ export class BotStudio extends Base {
   #motion?: MediaQueryList;
   #wake = () => {
     clearTimeout(this.#timer);
-    if (!this.#frame && this.#session) this.#frame = requestAnimationFrame(this.#tick);
+    this.#frame ||= requestAnimationFrame(this.#tick);
   };
 
   constructor() {
@@ -55,7 +78,7 @@ export class BotStudio extends Base {
 
   /** What to save. */
   get recipe(): Recipe {
-    return this.#now?.recipe ?? { v: 1, seed: this.getAttribute("bot") || "bot" };
+    return this.#recipe || tidy(this.getAttribute("bot") || "");
   }
   /** The bot being edited. Setting the one already shown keeps its undo history, so a page may hand `change` back. */
   get bot(): Bot {
@@ -65,145 +88,205 @@ export class BotStudio extends Base {
     this.setAttribute("bot", typeof value === "string" ? value : JSON.stringify(value));
   }
   undo() {
-    this.#act("undo");
+    this.#settle();
+    this.#travel(this.#past, this.#future);
   }
   redo() {
-    this.#act("redo");
+    this.#settle();
+    this.#travel(this.#future, this.#past);
   }
 
   connectedCallback() {
-    this.#motion ??= matchMedia("(prefers-reduced-motion: reduce)");
+    this.#motion ??= matchMedia("(prefers-reduced-motion:reduce)");
     this.#motion.addEventListener("change", this.#wake);
-    if (this.#session) return this.#wake();
-    void this.#start();
+    if (this.#built) this.#wake();
+    else
+      ready.then(
+        () => {
+          if (this.#built || !this.isConnected) return;
+          this.#built = true;
+          this.#recipe ||= this.recipe;
+          this.#build();
+        },
+        () => this.#root.replaceChildren("The bot editor didn’t load. Reload the page to try again."),
+      );
   }
   disconnectedCallback() {
     this.#motion?.removeEventListener("change", this.#wake);
     cancelAnimationFrame(this.#frame);
     this.#frame = 0;
     clearTimeout(this.#timer);
-    // Moving the element in the page takes it out and puts it back at once; only a real removal ends the session.
-    queueMicrotask(() => {
-      if (this.isConnected) return;
-      this.#session?.close();
-      this.#session = undefined;
-    });
   }
-  attributeChangedCallback(name: string, _: string | null, value: string | null) {
-    if (!this.#session || !this.#bots) return;
+  attributeChangedCallback(name: string) {
+    if (!this.#built) return;
     if (name === "named") return this.#build();
-    const next = this.#bots.tidy(value || "bot");
-    if (!next || JSON.stringify(next) === JSON.stringify(this.#session.read().recipe)) return;
-    this.#show(this.#session.act(`open ${JSON.stringify(next)}`));
-  }
-
-  async #start() {
-    try {
-      this.#bots = await loadBots();
-    } catch (error) {
-      console.error(error);
-      this.#root.replaceChildren(el("style", {}, css), el("div", { className: "failed", role: "alert" }, "The bot editor didn’t load.", el("button", { className: "btn", onclick: () => void this.#start() }, "Try again")));
-      return;
-    }
-    if (!this.isConnected || this.#session) return;
-    // What was being edited, if the element was taken out and put back.
-    this.#session = this.#bots.studio(this.#now?.recipe ?? (this.getAttribute("bot") || "bot"));
-    this.#build();
-  }
-
-  // ---------- what the controls do ----------
-  #emit(type: "input" | "change", recipe: Recipe) {
-    this.dispatchEvent(new CustomEvent<Recipe>(type, { detail: recipe, bubbles: true }));
-  }
-  #act(command: string) {
-    const before = this.#settled;
-    const next = this.#session?.act(command) ?? null;
+    const next = tidy(this.getAttribute("bot") || "");
+    if (same(next, this.#recipe!)) return;
+    this.#before = undefined;
+    this.#past = [];
+    this.#future = [];
     this.#show(next);
-    if (next && JSON.stringify(next.recipe) !== before) this.#emit("change", next.recipe);
   }
-  /** The recipe `change` last told of, so choosing the same thing again says nothing. */
-  #settled = "";
-  #move(command: string) {
-    const recipe = this.#session?.move(command);
-    if (!recipe || !this.#now) return;
-    this.#now = { ...this.#now, recipe };
-    this.#preview();
-    this.#emit("input", recipe);
+
+  // ---------- changing the bot ----------
+  /** Shows a recipe that has settled, and tells the page when `tell` is set. */
+  #show(recipe: Recipe, tell = false) {
+    this.#recipe = recipe;
+    this.#vary();
+    this.#update();
+    if (tell) this.#emit("change");
   }
-  #show(s: Snapshot | null) {
-    if (!s) return;
-    this.#now = s;
-    this.#settled = JSON.stringify(s.recipe);
+  #emit(type: "input" | "change") {
+    this.dispatchEvent(new CustomEvent<Recipe>(type, { detail: this.#recipe, bubbles: true }));
+  }
+  /** One finished change: a step to undo. */
+  #commit(next: Recipe) {
+    this.#settle();
+    const now = this.#recipe!;
+    next = tidy(next);
+    if (same(next, now)) return this.#update();
+    this.#past = [...this.#past, now].slice(-100);
+    this.#future = [];
+    this.#show(next, true);
+  }
+  /** A movement that ends with `settle`. */
+  #move(next: Recipe) {
+    this.#before ||= this.#recipe;
+    this.#recipe = tidy(next);
     this.#preview();
-    for (const f of this.#refresh) f(s);
+    this.#emit("input");
+  }
+  #settle(keep = true) {
+    const [from, to] = [this.#before, this.#recipe!];
+    if (!from) return;
+    clearTimeout(this.#late);
+    this.#before = undefined;
+    this.#recipe = from;
+    if (keep) this.#commit(to);
+    else this.#show(from, true);
+  }
+  #travel(from: Recipe[], to: Recipe[]) {
+    const next = from.pop();
+    if (!next) return;
+    to.push(this.#recipe!);
+    this.#show(next, true);
+  }
+  #with(changes: Record<string, unknown>, base = this.#recipe!): Recipe {
+    return { ...base, o: { ...base.o, ...changes } };
+  }
+  /** Another roll of the dice, keeping what is locked, the style, and anything this version doesn't know. */
+  #shuffle() {
+    const now = design(this.#recipe!);
+    const o = { ...this.#recipe!.o };
+    for (const [key, , , , , group] of NUMBERS) this.#locks.has(group) ? (o[key] = now[key]) : delete o[key];
+    for (const [key, , group] of PARTS) if (group !== STYLE) this.#locks.has(group) ? (o[key] = now[key]) : delete o[key];
+    const { v, seed } = this.#recipe!;
+    this.#commit({ v, seed, mix: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36), o });
+  }
+  /** Nine bots near this one: a few numbers nudged, sometimes a part or the colour changed. */
+  #vary() {
+    const now = design(this.#recipe!);
+    const { o = {} } = this.#recipe!;
+    this.#variations = SIZES.concat(SIZES, 0).map(() => {
+      const changes: Record<string, unknown> = {};
+      NUMBERS.forEach(([key, , min, max, , group], i) => {
+        if (group !== COLOUR && !this.#locks.has(group) && chance(0.6)) changes[key] = fit(i, (now[key] as number) + (Math.random() - 0.5) * (max - min) * 0.42);
+      });
+      for (const [key, , group, options] of PARTS) if (group !== STYLE && !this.#locks.has(group) && chance(0.35)) changes[key] = options[any(options.length)];
+      if (!this.#locks.has(COLOUR) && chance(0.45)) Object.assign(changes, painted(COLOURS[any(COLOURS.length)]!));
+      for (const key of ["side", "top"]) if (clash(this.#with(changes))) changes[key] = o[key];
+      return tidy(this.#with(changes));
+    });
   }
   #key(e: KeyboardEvent) {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
-    if ((e.target as HTMLElement).matches("input:not([type=range]):not([type=radio]):not([type=checkbox])")) return;
+    if ((e.target as HTMLElement).matches("[type=text]")) return;
     e.preventDefault();
     e.stopPropagation();
-    this.#act(e.shiftKey ? "redo" : "undo");
+    if (e.shiftKey) this.redo();
+    else this.undo();
   }
 
   // ---------- drawing ----------
+  #update() {
+    if (!this.#built) return;
+    this.#preview();
+    for (const f of this.#refresh) f();
+  }
   #preview() {
     this.#wake();
-    const { recipe, state } = this.#now!;
-    this.#sizes?.querySelectorAll("canvas").forEach((c, i) => this.#paint(c, recipe, SIZES[i]!, state));
+    this.#sizes?.querySelectorAll("canvas").forEach((c, i) => this.#paint(c, this.#recipe!, SIZES[i]!, POSES[this.#state][0]));
   }
-  #paint(canvas: HTMLCanvasElement, bot: Recipe, size: number, state: State = "idle") {
-    const d = density();
-    canvas.width = Math.round(widthOf(size) * d);
-    canvas.height = Math.round(size * d);
-    canvas.style.width = `${widthOf(size)}px`;
-    canvas.style.height = `${size}px`;
-    this.#bots!.draw(canvas.getContext("2d")!, bot, canvas.height, { state, size });
+  #paint(canvas: HTMLCanvasElement, bot: Recipe, size: number, pose?: Pose) {
+    const density = Math.min(3, Math.max(2, devicePixelRatio));
+    const wide = Math.round(size / 1.08);
+    canvas.width = wide * density;
+    canvas.height = size * density;
+    if (size !== STAGE) canvas.style.cssText = `width:${wide}px;height:${size}px`;
+    return draw(canvas.getContext("2d")!, bot, canvas.height, pose, size);
   }
+  /** The live preview: poses ease into each other, and the eyes follow the pointer. */
   #tick = (time: number) => {
     this.#frame = 0;
-    if (!this.#session || !this.#stage) return;
-    const wait = this.#session.tick(this.#stage, { time, ...this.#look, still: this.#motion?.matches ?? false, size: STAGE });
-    if (wait === 0) this.#wake();
-    else if (wait > 0) this.#timer = window.setTimeout(this.#wake, wait);
+    if (!this.#recipe || !this.#stage) return;
+    const still = this.#motion!.matches;
+    const frames = POSES[this.#state];
+    const plays = !still && frames.length > 1;
+    if (plays && time >= this.#due) {
+      this.#step = this.#due ? (this.#step + 1) % frames.length : 0;
+      // A blink is short, and the wait before the next one isn't regular.
+      this.#due = time + (frames.length > 2 ? 230 : this.#step ? 130 : 2600 + Math.random() * 2600);
+    }
+    const goal = frames[plays ? this.#step : 0]!;
+    const looks = this.#state === "idle" || this.#state === "approval";
+    let moving = false;
+    this.#pose = Array.from({ length: 12 }, (_, i) => {
+      const to = (goal[i] || 0) + (looks && i === 6 ? this.#look[0]! * 60 : looks && i === 7 ? this.#look[1]! * 50 : 0);
+      const from = this.#pose[i] || 0;
+      // Eyes open and shut faster than anything else moves, and faces change at once.
+      const next = from + (to - from) * (i === 3 ? 0.6 : 0.24);
+      if (still || i > 9 || Math.abs(to - next) < 0.08) return to;
+      moving = true;
+      return next;
+    });
+    this.#paint(this.#stage, this.#recipe, STAGE, this.#pose);
+    if (moving) this.#wake();
+    else if (plays) this.#timer = window.setTimeout(this.#wake, Math.max(4, this.#due - time));
   };
 
   // ---------- the page ----------
   #build() {
-    const { catalog } = this.#bots!;
     this.#refresh = [];
-    const tabs = [LOOKS, ...catalog.groups];
     const list = el("div", { className: "tabs", role: "tablist", ariaLabel: "What to change" });
-    const panels = tabs.map((name) => {
-      const panel = el("div", { className: "panel", role: "tabpanel", id: `${this.#id}-${name}`, "aria-label": name });
-      const updates = name === LOOKS ? this.#looks(panel) : this.#group(panel, name);
-      // Only the panel on show is drawn.
-      this.#refresh.push((s) => {
-        panel.hidden = this.#tab !== name;
-        if (!panel.hidden) for (const f of updates) f(s);
-      });
-      const tab = el("button", { role: "tab", "aria-controls": panel.id, onclick: () => this.#open(name) }, name);
+    const open = (tab: string) => {
+      this.#tab = tab;
+      this.#update();
+    };
+    const panels = TABS.map((name, i) => {
+      const panel = el("div", { className: "panel", role: "tabpanel", id: `${this.#id}-${name}`, ariaLabel: name });
+      const tab = el("button", { role: "tab", "aria-controls": panel.id, onclick: () => open(name) }, name);
+      list.append(tab);
+      const updates = i ? this.#group(panel, i - 1) : this.#looks(panel);
       this.#refresh.push(() => {
         const on = this.#tab === name;
-        tab.setAttribute("aria-selected", String(on));
+        tab.ariaSelected = `${on}`;
         tab.tabIndex = on ? 0 : -1;
+        panel.hidden = !on;
+        // Only the panel on show is drawn.
+        if (on) for (const f of updates) f();
       });
-      list.append(tab);
       return panel;
     });
-    list.onkeydown = (e) => {
-      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
-      const to = e.key === "Home" ? 0 : e.key === "End" ? tabs.length - 1 : step ? (tabs.indexOf(this.#tab) + step + tabs.length) % tabs.length : -1;
-      if (to < 0) return;
-      e.preventDefault();
-      this.#open(tabs[to]!);
-      (list.children[to] as HTMLElement).focus();
+    list.onkeydown = ({ key }) => {
+      const at = TABS.indexOf(this.#tab);
+      const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: -1 }[key];
+      if (to === undefined) return;
+      const tab = (to + TABS.length) % TABS.length;
+      open(TABS[tab]!);
+      (list.children[tab] as HTMLElement).focus();
     };
     this.#root.replaceChildren(el("style", {}, css), el("div", { className: "studio" }, el("div", { className: "left" }, ...this.#left()), el("div", { className: "right" }, list, ...panels)));
-    this.#show(this.#session!.read());
-  }
-  #open(tab: string) {
-    this.#tab = tab;
-    if (this.#now) this.#show(this.#now);
+    this.#show(this.#recipe!);
   }
 
   #left(): Node[] {
@@ -211,155 +294,178 @@ export class BotStudio extends Base {
     if (this.hasAttribute("named")) {
       const field = el("input", { className: "name", type: "text", spellcheck: false, autocomplete: "off", maxLength: 200 });
       field.oninput = () => {
-        this.#move(`name ${field.value || "bot"}`);
+        // A new name is a new bot.
+        this.#move({ v: this.#recipe!.v, seed: field.value });
         clearTimeout(this.#late);
-        this.#late = window.setTimeout(() => this.#session && this.#act("settle"), 600);
+        this.#late = window.setTimeout(() => this.#settle(), 600);
       };
-      field.onchange = () => this.#act("settle");
-      this.#refresh.push((s) => {
-        if (this.#root.activeElement !== field) field.value = s.recipe.seed;
+      field.onchange = () => this.#settle();
+      this.#refresh.push(() => {
+        if (this.#root.activeElement !== field) field.value = this.#recipe!.seed;
       });
       out.push(el("label", { className: "field" }, "Name", field));
     }
-    const canvas = el("canvas", { className: "stage", role: "img" });
-    canvas.width = Math.round(widthOf(STAGE) * density());
-    canvas.height = Math.round(STAGE * density());
-    this.#stage = canvas.getContext("2d")!;
-    this.#refresh.push((s) => canvas.setAttribute("aria-label", `${s.recipe.seed}, ${s.state}`));
-    const box = el("div", { className: "stagebox" }, canvas);
-    this.#pointer(canvas, box);
-    out.push(box, el("div", { className: "hint" }, "Drag the eyes or the head"));
-
-    const states = this.#bots!.catalog.states.map(({ name }) => this.#choice("state", name, () => this.#act(`state ${name}`), (s) => s.state === name, "chip", name));
-    out.push(el("fieldset", { className: "chips" }, el("legend", { className: "sr" }, "State"), ...states));
+    this.#stage = el("canvas", { className: "stage", role: "img" });
+    this.#refresh.push(() => (this.#stage!.ariaLabel = `${this.#recipe!.seed}, ${this.#state}`));
+    const box = el("div", { className: "stagebox" }, this.#stage);
+    this.#pointer(this.#stage, box);
+    const states = (Object.keys(POSES) as State[]).map((name) => {
+      const choose = () => {
+        this.#state = name;
+        this.#due = 0;
+        this.#update();
+      };
+      return this.#choice("state", name, choose, () => this.#state === name, "chip", name);
+    });
     this.#sizes = el("div", { className: "sizes", ariaHidden: "true" }, ...SIZES.map((s) => el("span", {}, el("canvas"), `${s}`)));
-    out.push(this.#sizes);
-
-    const button = (text: string, run: () => void, can?: (s: Snapshot) => boolean, extra = "") => {
-      const b = el("button", { className: `btn ${extra}`, onclick: () => b.getAttribute("aria-disabled") === "true" || run() }, text);
+    const button = (text: string, run: () => void, can = () => true, more = "") => {
+      const b = el("button", { className: `btn ${more}`, onclick: () => can() && run() }, text);
       // Still focusable when there is nothing to do, so the keyboard keeps its place.
-      if (can) this.#refresh.push((s) => b.setAttribute("aria-disabled", String(!can(s))));
+      this.#refresh.push(() => (b.ariaDisabled = `${!can()}`));
       return b;
     };
     out.push(
+      box,
+      el("div", { className: "hint" }, "Drag the eyes or the head"),
+      el("fieldset", { className: "chips" }, el("legend", { className: "sr" }, "State"), ...states),
+      this.#sizes,
       el(
         "div",
         { className: "bar" },
-        button("Shuffle", () => this.#act(`shuffle ${crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36)}`), undefined, "solid"),
-        button("Undo", () => this.undo(), (s) => s.canUndo),
-        button("Redo", () => this.redo(), (s) => s.canRedo),
-        button("Reset", () => this.#act("reset"), (s) => s.canReset),
+        button("Shuffle", () => this.#shuffle(), undefined, "solid"),
+        button("Undo", () => this.undo(), () => !!this.#past.length),
+        button("Redo", () => this.redo(), () => !!this.#future.length),
+        button("Reset", () => this.#commit({ v: this.#recipe!.v, seed: this.#recipe!.seed }), () => !!(this.#recipe!.o || this.#recipe!.mix)),
       ),
     );
     return out;
   }
   #pointer(canvas: HTMLCanvasElement, box: HTMLElement) {
+    let pull: ((x: number, y: number) => void) | undefined;
+    /** Shares of the picture's width and height from its top left. */
     const at = (e: PointerEvent) => {
       const r = canvas.getBoundingClientRect();
-      return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height };
+      return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height] as const;
     };
-    box.addEventListener("pointermove", (e) => {
-      const { x, y } = at(e);
-      if (this.#dragging) this.#move(`drag ${x} ${y}`);
-      else {
-        this.#look = { x: (x - 0.5) * 2, y: (y - 0.4) * 2.5 };
-        this.#wake();
-      }
-    });
-    box.addEventListener("pointerleave", () => {
-      this.#look = { x: 0, y: 0 };
+    const look = (x: number, y: number) => {
+      this.#look = [x, y].map((v) => Math.min(1, Math.max(-1, v)));
       this.#wake();
-    });
-    canvas.addEventListener("pointerdown", (e) => {
-      if (e.button !== 0) return;
-      const { x, y } = at(e);
-      this.#dragging = true;
-      this.#look = { x: 0, y: 0 };
-      canvas.setPointerCapture(e.pointerId);
-      this.#session!.move(`grab ${x} ${y}`);
-    });
-    const end = (command: string) => () => {
-      if (!this.#dragging) return;
-      this.#dragging = false;
-      this.#act(command);
     };
-    canvas.addEventListener("pointerup", end("drop"));
-    canvas.addEventListener("pointercancel", end("cancel"));
+    box.onpointermove = (e) => {
+      const [x, y] = at(e);
+      if (pull) pull(x, y);
+      else look((x - 0.5) * 2, (y - 0.4) * 2.5);
+    };
+    box.onpointerleave = () => look(0, 0);
+    canvas.onpointerdown = (e) => {
+      if (e.button) return;
+      this.#settle();
+      canvas.setPointerCapture(e.pointerId);
+      look(0, 0);
+      const d = design(this.#recipe!) as Record<string, number>;
+      const n = (key: string) => d[key]!;
+      const [x0, y0] = at(e);
+      const [span, top, bottom] = this.#paint(canvas, this.#recipe!, STAGE, this.#pose);
+      const wide = span / 1.08;
+      const x = (x0 - 0.5) * wide;
+      // From the middle of the visor, which sits on a head standing at 74.
+      const y = y0 * span - (span - bottom - top) / 2 - 74 + n("headH") * (1 - n("visorY"));
+      const eyes = Math.abs(x) < n("headW") * n("visorW") && Math.abs(y) < n("headH") * n("visorH");
+      const side = x < 0 ? -wide : wide;
+      pull = (x, y) => {
+        const dx = (x - x0) * side;
+        const dy = (y - y0) * span;
+        this.#move(this.#with(eyes ? { eyeGap: n("eyeGap") + dx, eyeY: n("eyeY") + dy / (n("headH") * n("visorH") * 0.6) } : { headW: n("headW") + dx, headH: n("headH") - dy / 2 }));
+      };
+    };
+    const end = (keep: boolean) => () => {
+      if (!pull) return;
+      pull = undefined;
+      this.#settle(keep);
+    };
+    canvas.onpointerup = end(true);
+    canvas.onpointercancel = end(false);
   }
 
   /** One of several, as a real radio button: arrow keys and screen readers work by themselves. */
-  #choice(group: string, label: string, choose: () => void, on: (s: Snapshot) => boolean, className: string, ...inside: (Node | string)[]) {
+  #choice(group: string, label: string, choose: () => void, on: () => boolean, className: string, ...inside: (Node | string)[]) {
     const input = el("input", { type: "radio", name: `${this.#id}-${group}`, ariaLabel: label, className: "sr", onchange: choose });
-    this.#refresh.push((s) => (input.checked = on(s)));
+    this.#refresh.push(() => (input.checked = on()));
     return el("label", { className, title: label }, input, ...inside);
   }
   #looks(panel: HTMLElement) {
-    const cells = Array.from({ length: 9 }, (_, i) => {
-      const canvas = el("canvas");
-      return { canvas, button: el("button", { className: "tile", ariaLabel: `Variation ${i + 1}`, onclick: () => this.#act(`use ${i}`) }, canvas) };
+    const again = () => {
+      this.#vary();
+      this.#update();
+    };
+    const cells = Array.from({ length: 9 }, () => el("canvas"));
+    const tiles = cells.map((canvas, i) => el("button", { className: "tile", ariaLabel: `Variation ${i + 1}`, onclick: () => this.#commit(this.#variations[i]!) }, canvas));
+    const locks = GROUPS.slice(0, STYLE).map((name, i) => {
+      const box = el("input", { type: "checkbox", className: "sr" });
+      box.onchange = () => {
+        if (box.checked) this.#locks.add(i);
+        else this.#locks.delete(i);
+        again();
+      };
+      this.#refresh.push(() => (box.checked = this.#locks.has(i)));
+      return el("label", { className: "chip" }, box, name);
     });
-    const locks = this.#bots!.catalog.groups.slice(0, -1).map((g) => {
-      const box = el("input", { type: "checkbox", className: "sr", onchange: () => this.#act(`lock ${g}`) });
-      this.#refresh.push((s) => (box.checked = s.locks.includes(g)));
-      return el("label", { className: "chip" }, box, g);
-    });
-    panel.append(
-      section("Variations of this bot", el("div", { className: "tiles three" }, ...cells.map((c) => c.button)), el("div", { className: "bar" }, el("button", { className: "btn", onclick: () => this.#act("more") }, "More variations"))),
-      el("fieldset", { className: "section" }, el("legend", {}, "Keep when shuffling"), el("div", { className: "chips" }, ...locks)),
-    );
-    return [(s: Snapshot) => cells.forEach((c, i) => this.#paint(c.canvas, s.variations[i]!, 76))];
+    panel.append(section("Variations of this bot", el("div", { className: "tiles three" }, ...tiles), el("div", { className: "bar" }, el("button", { className: "btn", onclick: again }, "More variations"))), choices("Keep when shuffling", "chips", locks));
+    return [() => cells.forEach((c, i) => this.#paint(c, this.#variations[i]!, 76))];
   }
-  #group(panel: HTMLElement, group: string) {
-    const { colours, picks, numbers } = this.#bots!.catalog;
-    const updates: ((s: Snapshot) => void)[] = [];
-    const numbersHere = numbers.filter((n) => n.group === group);
-    if (numbersHere.some((n) => n.key === "hue")) {
-      const swatches = colours.map((c, i) => {
-        const swatch = this.#choice("colour", `Colour ${i + 1}`, () => this.#act(`colour ${i}`), (s) => s.design.hue === c.hue && s.design.chroma === c.chroma && s.design.light === c.light, "swatch");
-        swatch.style.setProperty("--swatch", c.css);
+  #group(panel: HTMLElement, group: number) {
+    const updates: (() => void)[] = [];
+    const now = (key: string) => design(this.#recipe!)[key];
+    if (group === COLOUR) {
+      const swatches = COLOURS.map((c, i) => {
+        const swatch = this.#choice("colour", `Colour ${i + 1}`, () => this.#commit(this.#with(painted(c))), () => now("hue") === c[0] && now("chroma") === c[1] && now("light") === c[2], "swatch");
+        swatch.style.setProperty("--swatch", `oklch(${c[2]} ${c[1]} ${c[0]})`);
         return swatch;
       });
-      panel.append(el("fieldset", { className: "section" }, el("legend", {}, "Body"), el("div", { className: "swatches" }, ...swatches)));
+      panel.append(choices("Body", "swatches", swatches));
     }
-    const sliders = (name: string) => {
-      const rows = numbersHere.filter((n) => n.section === name).map((n) => {
+    const sliders = (title: string) =>
+      NUMBERS.flatMap(([key, label, min, max, heading, own]) => {
+        if (own !== group || heading !== title) return [];
         const said = el("output");
-        const input = el("input", { type: "range", min: n.min, max: n.max, step: (n.max - n.min) / 200, ariaLabel: n.label });
-        const turn = n.max === 360;
-        if (turn) input.className = "hue";
-        const say = (v: number) => {
-          said.textContent = turn ? `${Math.round(v)}°` : `${Math.round(((v - n.min) / (n.max - n.min)) * 100)}`;
-          input.setAttribute("aria-valuetext", said.textContent);
+        const turn = max === 360;
+        const input = el("input", { type: "range", min, max, step: (max - min) / 200, ariaLabel: label });
+        const say = () => {
+          said.textContent = turn ? `${Math.round(+input.value)}°` : `${Math.round(((+input.value - min) / (max - min)) * 100)}`;
+          input.ariaValueText = said.textContent;
         };
         input.oninput = () => {
-          say(+input.value);
-          this.#move(`set ${n.key} ${input.value}`);
+          say();
+          this.#move(this.#with({ [key]: +input.value }));
         };
-        input.onchange = () => this.#act("settle");
-        updates.push((s) => {
-          input.value = String(s.design[n.key]);
-          say(s.design[n.key] as number);
+        input.onchange = () => this.#settle();
+        updates.push(() => {
+          input.value = `${now(key)}`;
+          say();
         });
-        return el("label", { className: "row" }, el("span", {}, n.label), input, said);
+        return el("label", { className: "row" }, el("span", {}, label), input, said);
       });
-      return rows;
-    };
-    const left = new Set(numbersHere.map((n) => n.section));
-    for (const p of picks.filter((x) => x.group === group)) {
-      const size = group === "Style" ? 76 : 54;
-      const tiles = p.options.map((option) => {
+    const left = new Set<string>(NUMBERS.filter((n) => n[5] === group).map((n) => n[4]));
+    for (const [key, label, own, options] of PARTS) {
+      if (own !== group) continue;
+      const tiles = options.map((option) => {
         const canvas = el("canvas");
-        updates.push((s) => this.#paint(canvas, { ...s.recipe, o: { ...s.recipe.o, [p.key]: option } }, size));
-        return this.#choice(p.key, option, () => this.#act(`pick ${p.key} ${option}`), (s) => s.design[p.key] === option, "tile", canvas, el("span", {}, option));
+        updates.push(() => this.#paint(canvas, this.#with({ [key]: option }), group === STYLE ? 76 : 54));
+        return this.#choice(key, option, () => this.#commit(this.#with({ [key]: option })), () => now(key) === option, "tile", canvas, el("span", {}, option));
       });
+      const field = choices(label, "tiles", tiles);
       // The eyes' own sliders go under the choice of eyes, and so on.
-      const own = left.delete(p.label) ? [el("div", { className: "rows" }, ...sliders(p.label))] : [];
-      panel.append(el("fieldset", { className: "section" }, el("legend", {}, p.label), el("div", { className: "tiles" }, ...tiles), ...own));
+      if (left.delete(label)) field.append(el("div", { className: "rows" }, ...sliders(label)));
+      panel.append(field);
     }
-    for (const name of left) panel.append(section(name, ...sliders(name)));
+    for (const title of left) panel.append(section(title, ...sliders(title)));
     return updates;
   }
 }
-function section(title: string, ...kids: Node[]) {
-  return el("div", { className: "section", role: "group", ariaLabel: title }, el("div", { className: "legend" }, title), ...kids);
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "bot-studio": BotStudio;
+  }
 }
+if (globalThis.customElements && !customElements.get("bot-studio")) customElements.define("bot-studio", BotStudio);

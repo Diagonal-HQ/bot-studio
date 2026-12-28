@@ -1,8 +1,0 @@
-/// `botwasm`: the library as one WebAssembly module with no imports, called by `js/src/engine.ts`.
-Package {
-    name: "botwasm"
-    entry: "botwasm.root"
-    deps: [Dep { name: "bots", caps: [] }]
-    caps: []
-    ffi: Ffi { symbols: ["bot_*"] }
-}

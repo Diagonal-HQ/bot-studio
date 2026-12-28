@@ -1,7 +1,0 @@
-/// `botcli`: bots from a terminal, and an example of using the library from another Blood program.
-Package {
-    name: "botcli"
-    entry: "botcli.main"
-    deps: [Dep { name: "bots", caps: [] }]
-    caps: [.Env, .Fs, .Stdio]
-}

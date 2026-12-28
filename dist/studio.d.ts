@@ -1,7 +1,8 @@
 /** `<bot-studio bot="scout">`: the whole editor. Fires `input` while something moves and `change` once it settles, each
- *  with the recipe as `event.detail`. What every control means is decided in `bots/studio.blood`; the controls
- *  themselves are built from the module's catalogue, so a new part, number or style shows up here by itself. */
-import { type Bot, type Recipe } from "./engine";
+ *  with the recipe as `event.detail`. The controls are built from `tables.ts`, so a new part, number or style shows up
+ *  here by itself. */
+import { type Bot, type Recipe } from "./core.js";
+import "./styles.js";
 declare const Base: typeof HTMLElement;
 export declare class BotStudio extends Base {
     #private;
@@ -16,6 +17,11 @@ export declare class BotStudio extends Base {
     redo(): void;
     connectedCallback(): void;
     disconnectedCallback(): void;
-    attributeChangedCallback(name: string, _: string | null, value: string | null): void;
+    attributeChangedCallback(name: string): void;
+}
+declare global {
+    interface HTMLElementTagNameMap {
+        "bot-studio": BotStudio;
+    }
 }
 export {};

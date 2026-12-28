@@ -30,14 +30,19 @@
   <pre id="saved"></pre>
 </main>
 <script type="module">
-  import { loadBots } from "../dist/index.js";
-  const bots = await loadBots();
+  import { POSES, ready } from "../dist/index.js";
+  import { distinct } from "../dist/distinct.js";
+  import "../dist/studio.js";
+  await ready;
   const studio = document.querySelector("bot-studio"), list = document.querySelector("#team"), saved = document.querySelector("#saved");
-  const states = bots.catalog.states.map((s) => s.name);
+  const states = Object.keys(POSES);
   const team = [];
   function add(recipe, state) {
     const row = document.createElement("li"), avatar = document.createElement("bot-avatar"), words = document.createElement("span"), small = document.createElement("small");
-    Object.assign(avatar, { bot: recipe, state, size: 40, label: "" });
+    avatar.bot = recipe;
+    avatar.setAttribute("state", state);
+    avatar.setAttribute("size", 40);
+    avatar.ariaHidden = "true"; // its name is beside it
     small.textContent = state;
     words.append(recipe.seed, small);
     row.append(avatar, words);
@@ -55,7 +60,7 @@
   };
   show(studio.recipe);
   studio.addEventListener("change", (e) => show(e.detail));
-  document.querySelector("#add").onclick = () => add(bots.distinct(`helper-${team.length}`, team), "idle");
+  document.querySelector("#add").onclick = () => add(distinct(`helper-${team.length}`, team), "idle");
   document.querySelector("#theme").onclick = () => document.documentElement.classList.toggle("light");
 </script>
 </body>
