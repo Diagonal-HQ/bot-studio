@@ -3,8 +3,8 @@
 import { playing, read, styles, type Part, type Style } from "./core.js";
 import { FINE, raster } from "./raster.js";
 
-const line = (p: ArrayLike<number>, open: number, dx = 0, dy = 0) => new Path2D(`M${Array.from(p, (v, i) => v + (i % 2 ? dy : dx))}${open ? "" : "Z"}`);
-const box = (p: Float32Array) => {
+const line = (p: number[], open: number, dx = 0, dy = 0) => new Path2D(`M${p.map((v, i) => v + (i % 2 ? dy : dx))}${open ? "" : "Z"}`);
+const box = (p: number[]) => {
   const x = p.filter((_, i) => !(i % 2));
   const y = p.filter((_, i) => i % 2);
   return [Math.min(...x), Math.min(...y), Math.max(...x), Math.max(...y)] as const;

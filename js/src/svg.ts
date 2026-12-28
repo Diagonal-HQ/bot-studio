@@ -112,7 +112,7 @@ class Shade {
   }
 }
 
-/** The bot as SVG text, `size` pixels tall (64 unless said). Wait for `ready` first. */
+/** The bot as SVG text, `size` pixels tall (64 unless said). */
 export function svg(bot: Bot, { state = "idle" as State, size = 64 } = {}): string {
   const width = Math.round((size / 1.08) * 100) / 100;
   const label = `${read(bot).seed}, ${state}`;

@@ -1,7 +1,7 @@
 {
   "name": "bot-studio",
   "version": "0.2.0",
-  "description": "Little robots drawn from a name, in under 5 KB, and an editor to customise them. Written in Blood, runs anywhere as WebAssembly.",
+  "description": "Little robots drawn from a name, in under 5 KB, and an editor to customise them. No images, no dependencies.",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -49,15 +49,13 @@
     "dist"
   ],
   "scripts": {
-    "check": "blood check --all-errors && blood lint && tsc -p js",
+    "check": "tsc -p js",
     "test": "node js/build.mjs test",
     "build": "node js/build.mjs",
     "demo": "node js/build.mjs demo"
   },
   "devDependencies": {
-    "@gfx/zopfli": "^1.0.15",
     "@types/react": "^19.0.0",
-    "binaryen": "^134.0.0",
     "esbuild": "^0.28.2",
     "playwright-core": "^1.66.1",
     "terser": "^5.51.4",

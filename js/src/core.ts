@@ -1,13 +1,11 @@
-/** Showing bots: `<bot-avatar>`, and drawing one on a canvas. All of it, with the Blood module inside, is under 5 KB
- *  zipped, and `npm test` fails if that stops being true: everything here is written with its size in mind. The module
- *  (`bots/bot.blood`) turns a name and a pose into outlines; this puts paint on them. */
-import { packed } from "./wasm.js";
-
+/** Showing bots: `<bot-avatar>`, and drawing one on a canvas. From a name to a robot in under 5 KB zipped, with no images
+ *  and nothing to load; `npm test` fails if that stops being true, so everything here is written with its size in mind.
+ *  A name gives numbers and parts, those give outlines, and a style puts paint on them. */
 export type State = "idle" | "working" | "approval" | "question" | "done" | "failed" | "offline";
 /** The `<bot-avatar>` element. */
 export interface BotAvatar extends HTMLElement {
   set bot(bot: Bot);
-  connectedCallback(): Promise<void>;
+  connectedCallback(): void;
 }
 declare global {
   interface HTMLElementTagNameMap {
@@ -43,10 +41,8 @@ export const POSES: Record<State, Pose[]> = {
   failed: [[40, 1, -2, , , , , , -4, -4, 40]],
   offline: [[50, 1, , , , , , , , , 60, 1]],
 };
-/** What a recipe may change, as the module keeps it: numbers, then parts. The names seed each one's dice too. */
-const KEYS =
-  "headW,headH,round,taper,visorW,visorH,visorY,eyeW,eyeH,eyeGap,eyeY,eyeTilt,bodyW,bodyH,arms,topSize,sideSize,hue,chroma,light,glow,top,side,eyes,visor,chest,skin,archetype,colour,";
-const NAMES = KEYS.split(",");
+/** What a recipe may change: numbers, then parts. The names seed each one's dice too, so they are frozen. */
+const KEYS = "headW,headH,round,taper,visorW,visorH,visorY,eyeW,eyeH,eyeGap,eyeY,eyeTilt,bodyW,bodyH,arms,topSize,sideSize,hue,chroma,light,glow,top,side,eyes,visor,chest,skin".split(",");
 /** Each part's options by their second and third letters, which tell them all apart (`tables.ts` has them in full). */
 const OPTIONS = "onntwiinolpralap onodhoarorol ilouquidotla anascrogar igeaartaon lolaenixeois".split(" ");
 
@@ -58,35 +54,226 @@ export const read = (bot: Bot): Recipe => {
   return ((bot as Recipe).seed ? bot : { seed: bot }) as Recipe;
 };
 
-// From here on the module's memory is one block, `Bot` in `bots/bot.blood`: 72 numbers, the outlines, then the text.
-const AT = 8192;
-const OUT = 72;
-const TEXT = 20480;
-let run: (at: number, length: number, bust: boolean) => number;
-let numbers: Float32Array;
-let text: Uint8Array;
-/** Settles once bots can be drawn. */
-export const ready = new Response(new Blob([Uint8Array.from(atob(packed), (c) => c.charCodeAt(0))]).stream().pipeThrough(new DecompressionStream("deflate-raw")))
-  .arrayBuffer()
-  .then((bytes) => WebAssembly.instantiate(bytes, { env: Math as never }))
-  .then(({ instance: { exports } }) => {
-    const { buffer } = exports.memory as WebAssembly.Memory;
-    numbers = new Float32Array(buffer, AT);
-    text = new Uint8Array(buffer, TEXT);
-    run = exports.bot as typeof run;
-  });
+// What version 1 gives a name is frozen (docs/VERSIONS.md): these ten characters in this order, and the colours in theirs.
+/** The first 17 of `KEYS`. */
+const NUMBERS = [
+  [1.6, 1.5, 0.35, 0.03, 0.03, 0.03, 0.03, 0.4, 0.6, 0.9, 0.05, 0.05, 1.3, 1, 0.5, 0.1, 0.1], // how far a name strays
+  [30, 24, 2, -0.22, 0.55, 0.34, -0.15, 2.6, 2.6, 7, -0.35, -0.45, 15, 12, 4, 0.6, 0.6], // least
+  [45, 38, 7, 0.22, 0.92, 0.8, 0.3, 9, 11, 19, 0.35, 0.45, 30, 22, 9, 1.5, 1.5], // most
+  [40, 33, 2.6, 0, 0.76, 0.5, 0.1, 4.4, 6.8, 12, 0, 0, 22, 17, 6, 1, 1], // Classic
+  [41, 29, 5.6, 0, 0.8, 0.68, 0.02, 4.4, 6, 12, 0, 0, 20, 17, 6, 1, 1], // Telly
+  [33, 36, 2.2, 0.13, 0.84, 0.42, 0.12, 4.4, 6.8, 10, 0, 0, 19, 17, 6, 1, 1], // Egg
+  [38, 32, 2.8, 0.17, 0.72, 0.46, 0.16, 4.4, 6.8, 12, 0, 0, 25, 17, 6, 1, 1], // Bell
+  [37, 34, 2.1, 0, 0.7, 0.7, 0.06, 4.8, 5.2, 10, 0, 0, 22, 17, 6, 1, 1], // Diver
+  [41, 29, 2.7, 0.05, 0.78, 0.52, 0.12, 4.4, 6.8, 13, 0, 0.12, 19, 17, 6, 1, 1], // Cat
+  [41, 26, 4.2, 0.1, 0.82, 0.42, 0.05, 6.4, 4, 14, 0, 0, 29, 16, 8, 1, 1], // Tank
+  [38, 32, 3, -0.08, 0.84, 0.5, 0.02, 4.4, 5.2, 15, 0, 0, 22, 17, 6, 1, 1], // Goggles
+  [31, 34, 4.6, 0, 0.8, 0.36, -0.02, 4.4, 7, 9.5, 0, 0, 21, 17, 6, 1, 1], // Tower
+  [36, 34, 2.3, -0.15, 0.8, 0.46, 0.04, 5.4, 7.6, 11, 0, 0, 22, 17, 6, 1, 1], // Peanut
+];
+/** The tops, sides, eyes and visors that suit each character, by their places in `OPTIONS`. */
+const SUITS = [
+  "01", "01", "01", "0", // Classic
+  "210", "05", "20", "2", // Telly
+  "50", "01", "14", "01", // Egg
+  "46", "04", "30", "0", // Bell
+  "73", "25", "14", "1", // Diver
+  "0", "3", "05", "0", // Cat
+  "04", "51", "32", "0", // Tank
+  "35", "02", "14", "3", // Goggles
+  "17", "52", "02", "02", // Tower
+  "20", "04", "10", "0", // Peanut
+];
+/** Body colours far enough apart to name: hue, strength, lightness. */
+export const COLOURS = [
+  [52, 0.17, 0.72],
+  [25, 0.2, 0.63],
+  [350, 0.18, 0.72],
+  [315, 0.19, 0.62],
+  [285, 0.17, 0.58],
+  [255, 0.16, 0.65],
+  [215, 0.13, 0.75],
+  [178, 0.13, 0.78],
+  [145, 0.18, 0.72],
+  [118, 0.19, 0.83],
+  [92, 0.17, 0.86],
+  [80, 0.012, 0.9],
+  [270, 0.03, 0.55],
+];
+/** The small parts, in eighths. Each: whose it is (1 on: tops, 8 on: sides, 16 on: chests, 24 on: faces, 28 on: visors, plus
+ *  the option), what it is, its line's width, and how many points follow. With none it is a `blob`: x, y, half its width,
+ *  half its height, squareness and turn. */
+const SHAPES = [
+  1, 1, 24, 2, 0, 40, 0, -88,
+  1, 4, 0, 0, 0, -88, 34, 34, 16, 0,
+  2, 1, 24, 2, 0, 40, 40, -88,
+  2, 4, 0, 0, 40, -88, 34, 34, 16, 0,
+  3, 0, 0, 10, -24, 53, -48, 31, -43, -9, -29, -45, -10, -70, 10, -70, 29, -45, 43, -9, 48, 31, 24, 53,
+  4, 1, 0, 0, 0, -4, 40, 32, 32, 0,
+  4, 4, 0, 0, 0, -40, 64, 28, 24, 0,
+  5, 4, 0, 0, 52, -40, 56, 30, 14, -4,
+  6, 3, 20, 0, 0, -52, 120, 30, 16, 0,
+  7, 0, 0, 0, 0, 12, 126, 48, 26, 0,
+  9, 0, 0, 0, 0, 24, 37, 64, 21, 0,
+  10, 1, 0, 0, 12, 24, 43, 84, 22, 0,
+  10, 4, 0, 0, 32, 24, 21, 51, 21, 0,
+  11, 0, 0, 8, -36, 72, -60, 20, -20, -41, 14, -71, 33, -63, 57, -11, 80, 71, 46, 101,
+  12, 4, 0, 8, -24, 9, -26, -33, 14, -77, 46, -103, 62, -104, 64, -62, 52, 12, 20, 38,
+  13, 4, 0, 0, 14, 16, 32, 37, 40, 0,
+  16, 3, 0, 0, 0, 0, 27, 27, 16, 0,
+  17, 3, 0, 16, 0, -11, 2, -17, 12, -25, 27, -22, 35, -9, 27, 7, 12, 21, 2, 32, 0, 37, -2, 32, -12, 21, -27, 7, -35, -9, -27, -22, -12, -25, -2, -17,
+  18, 3, 0, 0, -37, 0, 11, 26, 32, 0,
+  18, 3, 0, 0, 0, 0, 11, 26, 32, 0,
+  18, 3, 0, 0, 37, 0, 11, 26, 32, 0,
+  19, 3, 0, 10, 0, -40, 10, -14, 38, -12, 17, 5, 24, 32, 0, 18, -24, 32, -17, 5, -38, -12, -10, -14,
+  25, 3, 27, 9, -37, 18, -34, 1, -26, -13, -14, -22, 0, -26, 14, -22, 26, -13, 34, 1, 37, 18,
+  26, 3, 26, 2, -34, 34, 34, -34,
+  26, 3, 26, 2, -34, -34, 34, 34,
+  27, 3, 19, 3, -40, 12, 0, 24, 40, 12,
+  28, 2, 0, 0, 0, 0, 64, 64, 25, 0,
+  29, 2, 0, 0, 0, 0, 64, 64, 17, 0,
+  30, 2, 0, 0, 0, 0, 64, 64, 48, 0,
+  31, 2, 0, 0, 30, 0, 32, 59, 18, 0,
+];
 
+/** A list of exactly so many numbers. */
+type Numbers<Length, List extends number[] = []> = List["length"] extends Length ? List : Numbers<Length, [...List, number]>;
 /** One outline: what it is (0 shell, 1 dark, 2 visor, 3 glow, 4 accent, 5 head), its line's width (0 when filled), and
  *  its points as x, y, x, y… */
-export type Part = [role: number, line: number, points: Float32Array];
-/** Every value a bot is made with, and its outlines from back to front, in a box 100 wide with its feet at 106. */
-export const shape = (bot: Bot, pose: Pose = [], bust = false): [values: Float32Array, parts: Part[]] => {
+export type Part = [role: number, line: number, points: number[]];
+/** Every value a bot is made with, and its outlines from back to front, in a box 100 wide with its neck at 74 and its feet
+ *  at 106. */
+export const shape = (bot: Bot, pose: Pose = [], bust = false): [values: number[], parts: Part[]] => {
   const { seed, mix, o = {} } = read(bot);
-  for (let i = 0; i < 38; i++) numbers[i] = i > 26 ? pose[i - 27]! / 20 || 0 : i > 20 ? OPTIONS[i - 21]!.indexOf(`${o[NAMES[i]!]}`.slice(1, 3)) / 2 : (o[NAMES[i]!] as number);
+  /** Each trait has dice of its own, so changing one never moves another: FNV-1a, then SplitMix32, from 0 to 1. */
+  const dice = (trait: string) => {
+    let h = 2166136261;
+    for (const c of new TextEncoder().encode(trait + "\0" + seed + (mix ? "/" + mix : ""))) h = Math.imul(h ^ c, 16777619);
+    return () => {
+      let t = (h += 0x9e3779b9);
+      t = Math.imul(t ^ (t >>> 16), 0x21f0aaad);
+      t = Math.imul(t ^ (t >>> 15), 0x735a2d97);
+      return ((t ^ (t >>> 15)) >>> 0) / 2 ** 32;
+    };
+  };
+  const one = <T>(trait: string, list: ArrayLike<T>) => list[Math.floor(dice(trait)() * list.length)]!;
+  const who = +one("archetype", "0123456789");
+  const paint = one("colour", COLOURS);
+  const d: number[] = [];
+  KEYS.forEach((key, i) => {
+    const own = o[key] as number;
+    const set = own === +own;
+    let x = own;
+    if (i > 20) {
+      x = OPTIONS[i - 21]!.indexOf(`${own}`.slice(1, 3)) >> 1;
+      if (x < 0 && i < 26) {
+        x = +one(key, i > 24 ? "00123" : SUITS[who * 4 + i - 21]!);
+        // Ears and horns only suit no hat, an antenna or a fin.
+        if (i === 22 && (x === 3 || x === 4) && d[21]! > 1 && d[21] !== 3) x = 0;
+      }
+    } else if (i > 16) {
+      if (!set) x = i > 19 ? one(key, [215, 215, 215, 175, 95, 330]) : paint[i - 17]!;
+    } else {
+      const roll = dice(key);
+      const n = (row: number) => NUMBERS[row]![i]!;
+      const clamp = (v: number, least: number, most: number) => Math.min(most, Math.max(least, v));
+      // The character's own number, strayed from by a bell curve no further than two of its steps.
+      x = clamp(set ? own : n(3 + who) + clamp(Math.sqrt(-2 * Math.log(roll() + 2 ** -30)) * Math.cos(6.2831853 * roll()), -2, 2) * n(0), n(1), n(2));
+    }
+    d[i] = Math.round(x * 1000) / 1000;
+  });
+  const [headW, headH, round, taper, visorW, visorH, visorY, eyeW, eyeH, eyeGap, eyeY, eyeTilt, bodyW, bodyH, arms, topSize, sideSize, , , , , top, side, eyes, visor, chest] = d as Numbers<27>;
+  const [bob, squash, tilt, open, wide, brow, gazeX, gazeY, armL, armR, face] = Array.from({ length: 11 }, (_, i) => pose[i]! / 20 || 0) as Numbers<11>;
+
   const parts: Part[] = [];
-  const end = OUT + run(AT, new TextEncoder().encodeInto(KEYS + seed + (mix ? "/" + mix : ""), text).written, bust);
-  for (let i = OUT, from; i < end; ) parts.push([numbers[i]!, numbers[i + 1]!, numbers.slice((from = i + 3), (i = from + numbers[i + 2]! * 2))]);
-  return [numbers.slice(0, 27), parts];
+  let points: number[];
+  /** 1 while drawing what moves with the head. */
+  let tipped = 0;
+  const part = (role: number, line: number) => parts.push([role, line, (points = [])]);
+  const turned = (x: number, y: number, by: number) => [x * Math.cos(by) - y * Math.sin(by), x * Math.sin(by) + y * Math.cos(by)] as const;
+  const dot = (x: number, y: number) => {
+    [x, y] = turned(x - 50, (y - 74) * (1 - squash * tipped), tilt * tipped);
+    points.push(50 + x, 74 + y + bob * tipped);
+  };
+  /** What nearly everything is: an ellipse at `n` 2, squarer the higher it goes, narrower at the top with `taper`. */
+  const blob = (role: number, cx: number, cy: number, w: number, h: number, n: number, taper = 0, turn = 0, line = 0) => {
+    part(role, line);
+    const bend = (v: number) => Math.sign(v) * Math.abs(v) ** (2 / n);
+    for (let i = 0; i < 6.25; i += Math.PI / 36) {
+      const v = bend(Math.sin(i));
+      const [x, y] = turned(w * bend(Math.cos(i)) * (1 + taper * v), h * v, turn);
+      dot(cx + x, cy + y);
+    }
+  };
+  /** Every shape in `SHAPES` that belongs to one option, at a place and a size. */
+  const stamp = (code: number, x: number, y: number, sx: number, sy: number, taper = 0) => {
+    const at = (k: number) => SHAPES[i + k]! / 8;
+    let i = 0;
+    while (i < SHAPES.length) {
+      const on = SHAPES[i] === code;
+      const role = SHAPES[i + 1]!;
+      const line = at(2);
+      let n = SHAPES[i + 3]!;
+      i += 4;
+      if (on) n ? part(role, line) : blob(role, x + sx * at(0), y + sy * at(1), sx * at(2), sy * at(3), at(4), taper, sx * at(5), line);
+      if (!n) i += 6;
+      for (; n--; i += 2) on && dot(x + sx * at(0), y + sy * at(1));
+    }
+  };
+
+  const sides = [-1, 1];
+  const body = bodyW * (1 + squash);
+  /** The arms are behind the head, or in front of it once raised. */
+  const hands = (front: boolean) =>
+    sides.forEach((s, i) => {
+      const lift = i ? armR : armL;
+      const x = body + arms * 0.375;
+      // Raised high, a hand comes out past the head so the wave can be seen.
+      if (!bust && lift > 0.75 === front) blob(0, 50 + s * (x + (headW * 0.875 - x) * lift * 0.5), 103 - bodyH - lift * 11, arms * 0.875, arms * (1.25 - Math.abs(lift) * 0.1875), 2.25, 0, -s * lift * 0.5);
+    });
+  if (!bust) {
+    for (const s of sides) blob(1, 50 + s * body * 0.5, 102.5, 7, 3.5, 2.5);
+    blob(0, 50, 100 - bodyH + bob * 0.25, body, bodyH - bob * 0.25, 3.5, 0.09375);
+    stamp(16 + chest, 50, 100 - bodyH * 0.75 + bob * 0.375, 1, 1);
+  }
+  hands(false);
+
+  tipped = 1;
+  const cy = 74 - headH;
+  const cap = top === 7;
+  const ears = side === 3;
+  const horns = side === 4;
+  for (const s of sides) {
+    // Tops in the middle come once; twins and sprouts are a pair.
+    if (s > 0 || top === 2 || top === 5) stamp(top, 50 + (top === 2 ? s * headW * 0.4375 : 0), cy - headH, s * topSize * (cap ? headW * 0.03125 : 1), topSize, cap ? 0.1875 : 0);
+    stamp(8 + side, 50 + s * headW * (ears ? 0.625 : horns ? 0.6875 : 1), cy - headH * (ears ? 1 : horns ? 0.625 : 0), s * sideSize, sideSize);
+  }
+  blob(5, 50, cy, headW, headH, round, taper);
+  const vw = headW * visorW;
+  const vh = headH * visorH;
+  const vy = cy + headH * visorY;
+  const goggles = visor === 3;
+  if (goggles) stamp(31, 50, vy, -vw / 8, vh / 8);
+  stamp(28 + visor, 50, vy, vw / 8, vh / 8, visor ? 0 : taper * 0.625);
+  for (const s of sides) {
+    const x = 50 + s * (goggles ? vw * 0.46875 : Math.min(eyeGap, vw - eyeW - 2.5)) + gazeX;
+    const y = vy + eyeY * vh * 0.6255 + gazeY * 0.75;
+    if (face) stamp(24 + face, x, y, Math.max(1, eyeW / 4), 1);
+    else {
+      const [w, h, n] = [
+        [eyeW, eyeH, 2.25],
+        [eyeW, eyeW * 1.125, 2.25],
+        [eyeW, eyeH, 6],
+        [eyeW * 1.25, eyeW * 0.8125, 3],
+        [eyeW * 0.875, eyeW * 0.875, 2.25],
+        [eyeW, eyeH, 2.25],
+      ][eyes] as Numbers<3>;
+      blob(3, x, y, w * (1 + wide), Math.max(1.125, Math.min(h * (1 + brow * (s > 0 ? 0.1875 : -0.25)) * (1 + open), vh * 0.875)), n, 0, s * (eyeTilt + (eyes === 5 ? 0.375 : 0)));
+    }
+  }
+  tipped = 0;
+  hands(true);
+  return [d, parts];
 };
 
 /** Left, top, right and bottom. */
@@ -108,7 +295,7 @@ export const styles: Record<number, Style> = {};
 const paint: Style = (ctx, parts, colour, size, ink, _, flat) => {
   const fine = size > 31;
   for (const [role, line, p] of parts) {
-    const [x, y, right, bottom] = bounds([...p]);
+    const [x, y, right, bottom] = bounds(p);
     const w = right - x;
     const h = bottom - y;
     const path = new Path2D(`M${p}${line ? "" : "Z"}`);
@@ -169,13 +356,13 @@ const paint: Style = (ctx, parts, colour, size, ink, _, flat) => {
 export const draw = (ctx: CanvasRenderingContext2D, bot: Bot, height: number, pose: Pose = [], size = height) => {
   const bust = size < 24;
   // Framed as it stands at rest, with room to move, so every frame lines up.
-  let [left, top, right, bottom] = bounds(shape(bot, [], bust)[1].flatMap((part) => [...part[2]]));
+  let [left, top, right, bottom] = bounds(shape(bot, [], bust)[1].flatMap((part) => part[2]));
   top -= 5;
   if (!bust) top = Math.min(4, top);
   bottom += bust ? 5 : 1;
   const span = Math.max(bottom - top, Math.max(50 - left, right - 50) * 2.16 + 16);
   const [d, parts] = shape(bot, pose, bust);
-  const [h, c, l, g] = d.slice(17) as unknown as [number, number, number, number];
+  const [h, c, l, g] = d.slice(17) as Numbers<10>;
   const colours = [[l, c, h], [l - 0.17, c, h - 8], [l - 0.3, c, h - 12], [Math.min(l + 0.13, 1), c * 0.75, h], [0.88, 0.1, 75], [0.8, 0.15, g], [0.17, 0.03, 300], [0.15, 0.03, 260], [0.32, 0.04, 260], [0.93, 0.07, g], [0.75, 0.14, g], [1, 0, 0]] as [number, number, number][];
   const dim = pose[11] ? 0.75 : 1;
   const colour: Colour = (i, alpha = 1) => `oklch(${colours[i]![0] * dim} ${colours[i]![1] * dim ** 8} ${colours[i]![2]}/${alpha})`;
@@ -203,9 +390,9 @@ if (globalThis.customElements && !customElements.get("bot-avatar")) {
       }
       attributeChangedCallback() {
         // Nothing is drawn until it is on the page, so attributes set before that cost nothing.
-        if (this.isConnected) void this.connectedCallback();
+        if (this.isConnected) this.connectedCallback();
       }
-      async connectedCallback() {
+      connectedCallback() {
         const recipe = read(this.getAttribute("bot") || "");
         const state = this.getAttribute("state") || "idle";
         const tall = +this.getAttribute("size")! || 32;
@@ -219,7 +406,6 @@ if (globalThis.customElements && !customElements.get("bot-avatar")) {
         canvas.width = wide * scale * frames.length;
         canvas.height = tall * scale;
         (this.shadowRoot || this.attachShadow({ mode: "open" })).replaceChildren(canvas);
-        await ready;
         const ctx = canvas.getContext("2d")!;
         for (const pose of frames) {
           draw(ctx, recipe, canvas.height, pose, tall);

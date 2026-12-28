@@ -13,7 +13,7 @@ A recipe is a name and what was changed:
 
 ## What is frozen
 
-Everything `design` in `bots/bot.blood` gives for `v: 1`: the characters and their order, their parts, the colours' order, how far each number strays, and the names of the traits (each one's name seeds its dice). The test "version 1 never changes" hashes 2,000 bots to guard it. Adding one character would change about half of everyone's bots, as a name picks by position.
+Everything `shape` in `js/src/core.ts` gives for `v: 1`: the characters and their order, their parts, the colours' order, how far each number strays, and the names of the traits (each one's name seeds its dice). The test "version 1 never changes" hashes 2,000 bots to guard it. Adding one character would change about half of everyone's bots, as a name picks by position.
 
 How a design is *drawn* isn't frozen: fixing a style changes how bots look, not which bot a name is.
 
@@ -24,9 +24,9 @@ How a design is *drawn* isn't frozen: fixing a style changes how bots look, not 
 
 ## Adding characters
 
-The module knows only version 1, and `core.ts` doesn't look at `v`. For a version 2:
+`core.ts` knows only version 1, and doesn't look at `v`. For a version 2:
 
-1. Leave the ten characters in `NUMS` and `LISTS` where they are, and add the new ones after them.
-2. Pass `v` to the module, and have `design` roll among ten for 1 and among all of them for 2.
-3. Have `tidy` in `js/src/tables.ts` give new recipes `v: 2`, but read a bare name or a recipe without `v` as 1, as those already saved mean.
+1. Leave the ten characters in `NUMBERS` and `SUITS` where they are, and add the new ones after them.
+2. Have `shape` roll among ten when `v` is 1 or missing, and among all of them when it is 2. A bare name has no `v`, so names already in use keep their bots.
+3. Have `tidy` in `tables.ts` give new recipes `v: 2`.
 4. Add a frozen test for version 2 beside version 1's.

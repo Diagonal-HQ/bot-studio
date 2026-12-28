@@ -1,8 +1,11 @@
+/** Showing bots: `<bot-avatar>`, and drawing one on a canvas. From a name to a robot in under 5 KB zipped, with no images
+ *  and nothing to load; `npm test` fails if that stops being true, so everything here is written with its size in mind.
+ *  A name gives numbers and parts, those give outlines, and a style puts paint on them. */
 export type State = "idle" | "working" | "approval" | "question" | "done" | "failed" | "offline";
 /** The `<bot-avatar>` element. */
 export interface BotAvatar extends HTMLElement {
     set bot(bot: Bot);
-    connectedCallback(): Promise<void>;
+    connectedCallback(): void;
 }
 declare global {
     interface HTMLElementTagNameMap {
@@ -25,13 +28,14 @@ export type Pose = (number | undefined)[];
 /** Each state's frames. */
 export declare const POSES: Record<State, Pose[]>;
 export declare const read: (bot: Bot) => Recipe;
-/** Settles once bots can be drawn. */
-export declare const ready: Promise<void>;
+/** Body colours far enough apart to name: hue, strength, lightness. */
+export declare const COLOURS: number[][];
 /** One outline: what it is (0 shell, 1 dark, 2 visor, 3 glow, 4 accent, 5 head), its line's width (0 when filled), and
  *  its points as x, y, x, y… */
-export type Part = [role: number, line: number, points: Float32Array];
-/** Every value a bot is made with, and its outlines from back to front, in a box 100 wide with its feet at 106. */
-export declare const shape: (bot: Bot, pose?: Pose, bust?: boolean) => [values: Float32Array, parts: Part[]];
+export type Part = [role: number, line: number, points: number[]];
+/** Every value a bot is made with, and its outlines from back to front, in a box 100 wide with its neck at 74 and its feet
+ *  at 106. */
+export declare const shape: (bot: Bot, pose?: Pose, bust?: boolean) => [values: number[], parts: Part[]];
 /** A colour of the bot's: 0 body, 1 its shade, 2 deep, 3 light, 4 rim, 5 accent, 6 ink, 7 visor, 8 the visor's light,
  *  9 glow, 10 halo, 11 white. OKLCH, so bots of any hue have the same depth. */
 export type Colour = (which: number, alpha?: number) => string;

@@ -1,5 +1,3 @@
 node_modules/
 build/
-.blood/
-/js/src/wasm.ts
 .DS_Store

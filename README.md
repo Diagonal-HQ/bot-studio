@@ -4,16 +4,16 @@ Little robots drawn from a name, in under 5 KB, and an editor to customise them.
 
 ![The editor](docs/studio.png)
 
-No images: every bot is drawn in code. The shapes come from a small [Blood](https://blood-lang.org) module compiled to WebAssembly, and JavaScript paints them. Apps that use it need neither Blood nor a build step: `dist/` is committed.
+No images and no dependencies: every bot is drawn in code. Apps need no build step either, as `dist/` is committed.
 
 | | Zipped | |
 | --- | --- | --- |
-| `bot-studio` | 5.0 KB | `<bot-avatar>`, and drawing on your own canvas |
-| `bot-studio/studio` | 6.7 KB more | `<bot-studio>`, the editor. Brings `styles` with it |
+| `bot-studio` | 4.4 KB | `<bot-avatar>`, and drawing on your own canvas |
+| `bot-studio/studio` | 6.5 KB more | `<bot-studio>`, the editor. Brings `styles` with it |
 | `bot-studio/styles` | 2.3 KB more | Pencil, pixel, neon and riso, beside gloss and flat |
 | `bot-studio/svg` | 1.8 KB more | A bot as an SVG, for a server or an email |
 | `bot-studio/distinct` | 1.1 KB more | A new bot that looks like none of the team |
-| `bot-studio/tables` | 1.1 KB more | Every option, range and colour, for an editor of your own |
+| `bot-studio/tables` | 1.0 KB more | Every option, range and colour, for an editor of your own |
 
 ## Use it in a web app
 
@@ -71,15 +71,14 @@ A screen reader says the bot's name and state. Add `aria-hidden="true"` when the
 
 If people can choose pencil, pixel, neon or riso, import `bot-studio/styles` wherever bots show. Without it those bots are glossy.
 
-Needs a browser from mid-2023 or later, or Node 22. A strict Content-Security-Policy needs `'wasm-unsafe-eval'` in `script-src`.
+Needs a browser from mid-2023 or later, or Node 22.
 
 ### Without the elements
 
 ```js
-import { draw, POSES, ready } from "bot-studio";
+import { draw, POSES } from "bot-studio";
 import { distinct } from "bot-studio/distinct";
 import { svg } from "bot-studio/svg";
-await ready;
 
 draw(canvas.getContext("2d"), "scout", 256, POSES.done[0]);
 svg("scout", { state: "done", size: 64 });     // works in Node too
@@ -90,7 +89,7 @@ For an editor of your own, `bot-studio/tables` lists what there is to change (`N
 
 ## Work on it
 
-Needs [Blood 0.0.25](https://blood-lang.org), Node 24, and on a Mac `brew install llvm lld` (Apple's compiler has no WebAssembly target).
+Needs Node 22 or later, and Chrome for the tests.
 
 ```sh
 npm install
@@ -101,27 +100,19 @@ npm run demo    # http://127.0.0.1:4177
 
 | | |
 | --- | --- |
-| `bots/bot.blood` | From a name and a pose to outlines. |
-| `bots/tables.blood` | The characters, parts and colours it does that with. |
-| `js/src/core.ts` | Painting the outlines, and `<bot-avatar>`. |
+| `js/src/core.ts` | From a name to outlines to paint, and `<bot-avatar>`. |
+| `js/src/tables.ts` | What can be changed, with labels, for editors. |
 | `js/src/studio.ts` | The editor. |
+| `js/src/styles.ts` | Pencil, pixel, neon and riso. |
 
-**A new part or colour** goes in `bots/tables.blood` and `js/src/tables.ts`, and a part's second and third letters in `OPTIONS` in `core.ts`. The editor builds its controls from the tables, and a test checks that all three agree. Add options at the end of their list.
+**A new part** is a row in `SHAPES` and its second and third letters in `OPTIONS`, both in `core.ts`, and its name in `tables.ts`. The editor builds its controls from `tables.ts`, and a test checks that the two files agree. Add options at the end of their list.
 
-**A new style** is a function in `js/src/styles.ts` and a name at the end of `skin` in `js/src/tables.ts`, with its two letters in `OPTIONS`.
+**A new style** is a function in `styles.ts` and a name at the end of `skin` in `tables.ts`, with its two letters in `OPTIONS`.
 
 **Changing what a name gives** needs a new recipe version, or everyone's bots change: see [docs/VERSIONS.md](docs/VERSIONS.md). A test guards it.
 
 **Animating avatars:** each is a strip of frames moved by one timer for the page. Keep it that way: drawing canvases or SVGs every frame cost 6 to 24 times as much in Safari's engine.
 
-**Keeping it small:** a test fails when showing bots passes 5,000 bytes zipped, and there are about 40 left. What got it there:
-
-- The module works in one fixed block of memory. One string or list would bring Blood's heap along, at several KB.
-- `sin`, `cos`, `pow` and `log` are the page's own.
-- Small parts are rows in one table, not code.
-- Numbers in the code are ones that floating point holds exactly (0.4375, not 0.44): they zip to almost nothing.
-- The build exports the inner function, without the clean-up Blood wraps around an exported one.
-
-Blood is before 1.0 and changes without notice, so `workspace.blood` pins the compiler. The built `dist/` doesn't depend on it.
+**Keeping it small:** a test fails when showing bots passes 5,000 bytes zipped. Small parts are rows in one table, not code, and anything only an editor needs stays out of `core.ts`. This began in [Blood](https://blood-lang.org), compiled to WebAssembly; plain JavaScript draws the same bots in 600 bytes less, starts sooner, and works on sites that don't allow WebAssembly.
 
 MIT

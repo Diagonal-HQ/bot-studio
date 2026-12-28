@@ -30,10 +30,9 @@
   <pre id="saved"></pre>
 </main>
 <script type="module">
-  import { POSES, ready } from "../dist/index.js";
+  import { POSES } from "../dist/index.js";
   import { distinct } from "../dist/distinct.js";
   import "../dist/studio.js";
-  await ready;
   const studio = document.querySelector("bot-studio"), list = document.querySelector("#team"), saved = document.querySelector("#saved");
   const states = Object.keys(POSES);
   const team = [];

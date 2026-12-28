@@ -7,5 +7,5 @@ export declare const ALIKE = 0.073;
 export declare const difference: (a: Bot, b: Bot) => number;
 /** What to save for a new bot called `id` so it doesn't look like one of `team`: as its name has it when that is already
  *  distinct, else the most distinct of a few rolls. `keep` is what every bot must share, such as `{ hue: 52 }` for a
- *  product's own colour. Wait for `ready` first. */
+ *  product's own colour. */
 export declare const distinct: (id: string, team: Bot[], keep?: Recipe["o"]) => Recipe;

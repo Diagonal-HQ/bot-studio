@@ -1,7 +1,0 @@
-Package {
-    name: "bots"
-    version: "0.2.0"
-    entry: "bots.bot"
-    caps: []
-    ffi: Ffi { symbols: ["bot", "sin", "cos", "pow", "log"], common: Link { ld_flags: ["--allow-undefined"] } }
-}

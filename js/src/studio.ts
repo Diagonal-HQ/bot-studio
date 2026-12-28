@@ -1,7 +1,7 @@
 /** `<bot-studio bot="scout">`: the whole editor. Fires `input` while something moves and `change` once it settles, each
  *  with the recipe as `event.detail`. The controls are built from `tables.ts`, so a new part, number or style shows up
  *  here by itself. */
-import { draw, POSES, ready, type Bot, type Pose, type Recipe, type State } from "./core.js";
+import { draw, POSES, type Bot, type Pose, type Recipe, type State } from "./core.js";
 import "./styles.js";
 import css from "./studio.css";
 import { COLOURS, design, fit, GROUPS, NUMBERS, PARTS, tidy } from "./tables.js";
@@ -99,17 +99,10 @@ export class BotStudio extends Base {
   connectedCallback() {
     this.#motion ??= matchMedia("(prefers-reduced-motion:reduce)");
     this.#motion.addEventListener("change", this.#wake);
-    if (this.#built) this.#wake();
-    else
-      ready.then(
-        () => {
-          if (this.#built || !this.isConnected) return;
-          this.#built = true;
-          this.#recipe ||= this.recipe;
-          this.#build();
-        },
-        () => this.#root.replaceChildren("The bot editor didn’t load. Reload the page to try again."),
-      );
+    if (this.#built) return this.#wake();
+    this.#built = true;
+    this.#recipe ||= this.recipe;
+    this.#build();
   }
   disconnectedCallback() {
     this.#motion?.removeEventListener("change", this.#wake);

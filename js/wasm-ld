@@ -1,3 +1,0 @@
-#!/bin/sh
-# The real linker, asked for a small stack at the start of a single page of memory instead of a megabyte and more.
-exec "${REAL_WASM_LD:-wasm-ld}" "$@" --stack-first -z stack-size=4096 --initial-memory=65536
