@@ -306,20 +306,6 @@ tidy({ seed: "scout", o: { headW: 99 } });                // {"v":1,"seed":"scou
 - **Installing from GitHub** makes npm fetch this project's build tools for a moment. They don't end up in your app.
 - **What a name gives never changes** within a recipe version. How a bot is painted may improve between releases.
 
-### Coming from 0.1
-
-Saved recipes and names give the same bots. In code:
-
-| 0.1 | Now |
-| --- | --- |
-| `import "bot-studio"` for the editor | `import "bot-studio/studio"` |
-| `await loadBots()`, then `bots.draw`, `bots.svg`, `bots.distinct` | Import `draw`, `svg` or `distinct` directly; nothing to wait for |
-| `bots.draw(ctx, bot, 256, { state })` | `draw(ctx, bot, 256, POSES[state][0])` |
-| `bots.catalog`, `bots.design`, `bots.tidy` | `bot-studio/tables` |
-| `<bot-avatar label="">` | `<bot-avatar aria-hidden="true">` |
-| `bots.studio()`, the Blood library, the command line, `bots.wasm` | Gone |
-| `'wasm-unsafe-eval'` in your security policy | Not needed |
-
 ## Work on it
 
 Needs Node 22 or later, and Chrome for the tests.
