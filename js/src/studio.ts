@@ -412,7 +412,7 @@ export class BotStudio extends Base {
     if (group === COLOUR) {
       const swatches = COLOURS.map((c, i) => {
         const swatch = this.#choice("colour", `Colour ${i + 1}`, () => this.#commit(this.#with(painted(c))), () => now("hue") === c[0] && now("chroma") === c[1] && now("light") === c[2], "swatch");
-        swatch.style.setProperty("--swatch", `oklch(${c[2]} ${c[1]} ${c[0]})`);
+        swatch.style.setProperty("--_swatch", `oklch(${c[2]} ${c[1]} ${c[0]})`);
         return swatch;
       });
       panel.append(choices("Body", "swatches", swatches));

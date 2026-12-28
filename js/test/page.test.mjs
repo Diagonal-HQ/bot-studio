@@ -96,6 +96,16 @@ for (const t of ["Shape", "Face", "Extras", "Colour", "Style", "Looks"]) {
   await tab(t);
   await shot(t.toLowerCase());
 }
+// A page's own variables may have any names, so the editor's private ones must not be the usual ones.
+const corner = await studio.evaluate((e) => {
+  const page = document.createElement("style");
+  page.textContent = ":root { --radius: 20px } bot-studio { --bot-radius: var(--radius) }";
+  document.head.append(page);
+  const seen = getComputedStyle(e.shadowRoot.querySelector(".stagebox")).borderRadius;
+  page.remove();
+  return seen;
+});
+assert.equal(corner, "20px");
 for (const s of ["working", "approval", "question", "done", "failed", "offline", "idle"]) await studio.locator(".chip", { hasText: s }).click();
 await page.locator("#add").click();
 assert.equal(await page.locator("bot-avatar").count(), 8);
