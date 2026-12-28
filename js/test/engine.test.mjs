@@ -1,6 +1,7 @@
 // The package's engine in Node: no page, no canvas.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { gzipSync } from "node:zlib";
 import { loadBots } from "../../dist/engine.js";
 
 const bots = await loadBots();
@@ -30,6 +31,9 @@ assert.equal(a.act("undo"), null);
 assert.equal(b.act("shuffle 1").canUndo, true);
 b.close();
 
-const module = await WebAssembly.compile(readFileSync(new URL("../../dist/bots.wasm", import.meta.url)));
+const wasm = readFileSync(new URL("../../dist/bots.wasm", import.meta.url));
+// One call into a big part of Blood's standard library can double this: see README, "Keeping it small".
+assert.ok(gzipSync(wasm, { level: 9 }).length < 62_000, "the module is over 62 KB zipped");
+const module = await WebAssembly.compile(wasm);
 assert.deepEqual(WebAssembly.Module.imports(module), []);
 console.log("ok engine in Node");

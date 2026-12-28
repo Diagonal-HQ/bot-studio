@@ -49,10 +49,11 @@ priv fn Studio.settle(mut s: Studio, keep: bool) {
 
 /// Does one thing: a word, then what it needs, split by spaces. False when it made no sense, and nothing changed.
 pub fn Studio.act(mut s: Studio, command: str) -> bool {
-    let cut = command.find(" ") ?? command.len()
+    let cut: u64 = 0
+    while cut < command.len() && command.byte(cut) != 32 { cut += 1 }
     let word = command[0..cut].clone()
     let rest = if cut < command.len() { command[cut + 1..command.len()].clone() } else { "" }
-    let a = rest.split(" ")
+    let a = words(rest)
     // Anything but the rest of a movement ends it first.
     if !(word == "set" || word == "drag" || word == "drop" || word == "cancel" || word == "settle" || word == "name") { s.settle(true) }
     match word {
@@ -65,8 +66,7 @@ pub fn Studio.act(mut s: Studio, command: str) -> bool {
         "set" => {
             if a.len() != 2 { return false }
             let .Some(k) = num_index(a[0]) else { return false }
-            let x = std.num.parse_f64(a[1]) catch { std.Malformed { .. } => return false }
-            if !std.f64.is_finite(x) { return false }
+            let .Some(x) = read_number(a[1]) else { return false }
             s.begin()
             s.recipe.n[k] = .Some(round3(clamp_num(k, x)))
         }
@@ -144,13 +144,14 @@ pub fn Studio.act(mut s: Studio, command: str) -> bool {
     }
     true
 }
-priv fn whole(text: str) -> Option<u64> { (try std.num.parse_u64(text)).ok() }
+priv fn whole(text: str) -> Option<u64> {
+    let x = read_number(text)?
+    if x >= 0.0 && x < 1000000.0 && x == std.f64.floor(x) { .Some(x.to_u64()) } else { .None }
+}
 /// Two numbers, each a share of the picture's width and height from its top left.
 priv fn place_in(a: [str]) -> Option<Pt> {
     if a.len() != 2 { return .None }
-    let x = (try std.num.parse_f64(a[0])).ok() ?? std.f64.NAN
-    let y = (try std.num.parse_f64(a[1])).ok() ?? std.f64.NAN
-    if std.f64.is_finite(x) && std.f64.is_finite(y) { .Some(Pt { x, y }) } else { .None }
+    .Some(Pt { x: read_number(a[0])?, y: read_number(a[1])? })
 }
 
 /// A place on the picture in the bot's own units, measured from its middle and its neck.
@@ -204,7 +205,12 @@ priv fn Studio.shuffled(s: Studio, seed: str) -> Recipe {
 pub fn Studio.variation(s: Studio, i: u64) -> Recipe {
     let now = s.recipe.design()
     let next = s.recipe.clone()
-    let r = stream("${s.recipe.root()}/${s.roll}/$i", "vary")
+    let seed = s.recipe.root()
+    add(mut seed, "/")
+    push_whole(mut seed, s.roll)
+    add(mut seed, "/")
+    push_whole(mut seed, i)
+    let r = stream(seed, "vary")
     for k in 0..NUM_COUNT {
         if NUMS[k].group == COLOUR || s.locks[NUMS[k].group] || r.next() > 0.6 { continue }
         next.nudged(k, now.n[k] + (r.next() - 0.5) * (NUMS[k].max - NUMS[k].min) * 0.42)
@@ -227,54 +233,102 @@ priv fn Recipe.nudged(mut r: Recipe, k: u64, x: f64) { r.n[k] = .Some(round3(cla
 
 /// Everything a page needs to show after a change.
 pub fn Studio.json(s: Studio) -> str {
-    let d = s.recipe.design()
     let saved = s.recipe.encode()
-    let out = "{\"recipe\":$saved,\"bytes\":${saved.len()},\"character\":${std.json.encode<str>(character_of(s.recipe.root()))},\"design\":${design_json(d)}"
-    out.push(",\"state\":\"${STATES[s.state]}\",\"canUndo\":${s.past.len() > 0},\"canRedo\":${s.future.len() > 0},\"canReset\":${s.recipe.is_changed()},\"locks\":[")
-    let first = true
-    for i in 0..4 {
-        if !s.locks[i] { continue }
-        if !first { out.push(",") }
-        first = false
-        out.push("\"${GROUPS[i]}\"")
-    }
-    out.push("],\"variations\":[")
+    let out = "{\"recipe\":"
+    add(mut out, saved)
+    push_value(mut out, "bytes", saved.len().to_f64())
+    push_text(mut out, "character", character_of(s.recipe.root()))
+    push_key(mut out, "design")
+    add(mut out, design_json(s.recipe.design()))
+    push_text(mut out, "state", STATES[s.state])
+    push_flag(mut out, "canUndo", s.past.len() > 0)
+    push_flag(mut out, "canRedo", s.future.len() > 0)
+    push_flag(mut out, "canReset", s.recipe.is_changed())
+    push_key(mut out, "locks")
+    add(mut out, "[")
+    for i in 0..4 { if s.locks[i] { push_item(mut out, GROUPS[i]) } }
+    add(mut out, "]")
+    push_key(mut out, "variations")
+    add(mut out, "[")
     for i in 0..VARIATIONS {
-        if i > 0 { out.push(",") }
-        out.push(s.variation(i).encode())
+        push_comma(mut out)
+        add(mut out, s.variation(i).encode())
     }
-    out.push("]}")
+    add(mut out, "]}")
     out
+}
+priv fn push_item(mut out: str, text: str) {
+    push_comma(mut out)
+    push_quoted(mut out, text)
+}
+/// Starts another object in a list.
+priv fn push_open(mut out: str) {
+    push_comma(mut out)
+    add(mut out, "{")
 }
 pub fn design_json(d: Design) -> str {
     let out = "{"
-    for i in 0..NUM_COUNT { out.push("\"${NUMS[i].key}\":${number(d.n[i])},") }
-    for i in 0..PICK_COUNT { out.push("${if i > 0 { "," } else { "" }}\"${PICKS[i].key}\":\"${option_name(i, d.p[i])}\"") }
-    out.push("}")
+    for i in 0..NUM_COUNT { push_value(mut out, NUMS[i].key, d.n[i]) }
+    for i in 0..PICK_COUNT { push_text(mut out, PICKS[i].key, option_name(i, d.p[i])) }
+    add(mut out, "}")
     out
 }
 /// The tables an editor is built from, so a new number, part or style needs no change in the page.
 pub fn catalog_json() -> str {
-    let out = "{\"version\":$VERSION,\"states\":["
-    for i in 0..STATES.len() { out.push("${if i > 0 { "," } else { "" }}{\"name\":\"${STATES[i]}\",\"frames\":${frame_count(i)}}") }
-    out.push("],\"groups\":[")
-    for i in 0..GROUPS.len() { out.push("${if i > 0 { "," } else { "" }}\"${GROUPS[i]}\"") }
-    out.push("],\"numbers\":[")
-    for i in 0..NUM_COUNT {
-        out.push("${if i > 0 { "," } else { "" }}{\"key\":\"${NUMS[i].key}\",\"min\":${number(NUMS[i].min)},\"max\":${number(NUMS[i].max)},\"label\":\"${NUMS[i].label}\",\"section\":\"${NUMS[i].section}\",\"group\":\"${GROUPS[NUMS[i].group]}\"}")
+    let out = "{"
+    push_value(mut out, "version", VERSION.to_f64())
+    push_key(mut out, "states")
+    add(mut out, "[")
+    for i in 0..STATES.len() {
+        push_open(mut out)
+        push_text(mut out, "name", STATES[i])
+        push_value(mut out, "frames", frame_count(i).to_f64())
+        add(mut out, "}")
     }
-    out.push("],\"picks\":[")
+    add(mut out, "]")
+    push_key(mut out, "groups")
+    add(mut out, "[")
+    for g in GROUPS { push_item(mut out, g) }
+    add(mut out, "]")
+    push_key(mut out, "numbers")
+    add(mut out, "[")
+    for n in NUMS {
+        push_open(mut out)
+        push_text(mut out, "key", n.key)
+        push_value(mut out, "min", n.min)
+        push_value(mut out, "max", n.max)
+        push_text(mut out, "label", n.label)
+        push_text(mut out, "section", n.section)
+        push_text(mut out, "group", GROUPS[n.group])
+        add(mut out, "}")
+    }
+    add(mut out, "]")
+    push_key(mut out, "picks")
+    add(mut out, "[")
     for i in 0..PICK_COUNT {
-        out.push("${if i > 0 { "," } else { "" }}{\"key\":\"${PICKS[i].key}\",\"label\":\"${PICKS[i].label}\",\"group\":\"${GROUPS[PICKS[i].group]}\",\"options\":[")
-        for k in 0..option_count(i) { out.push("${if k > 0 { "," } else { "" }}\"${option_name(i, k)}\"") }
-        out.push("]}")
+        push_open(mut out)
+        push_text(mut out, "key", PICKS[i].key)
+        push_text(mut out, "label", PICKS[i].label)
+        push_text(mut out, "group", GROUPS[PICKS[i].group])
+        push_key(mut out, "options")
+        add(mut out, "[")
+        for k in 0..option_count(i) { push_item(mut out, option_name(i, k)) }
+        add(mut out, "]}")
     }
-    out.push("],\"colours\":[")
-    for i in 0..PALETTE.len() {
-        let c = oklch(PALETTE[i][2], PALETTE[i][1], PALETTE[i][0])
-        out.push("${if i > 0 { "," } else { "" }}{\"hue\":${number(PALETTE[i][0])},\"chroma\":${number(PALETTE[i][1])},\"light\":${number(PALETTE[i][2])},\"css\":\"rgb(${number(c.r)} ${number(c.g)} ${number(c.b)})\"}")
+    add(mut out, "]")
+    push_key(mut out, "colours")
+    add(mut out, "[")
+    for p in PALETTE {
+        push_open(mut out)
+        push_value(mut out, "hue", p[0])
+        push_value(mut out, "chroma", p[1])
+        push_value(mut out, "light", p[2])
+        push_key(mut out, "css")
+        add(mut out, "\"")
+        push_colour(mut out, oklch(p[2], p[1], p[0]))
+        add(mut out, "\"}")
     }
-    out.push("]}")
+    add(mut out, "]}")
     out
 }
 
@@ -290,7 +344,9 @@ pub fn Studio.tick(mut s: Studio, mut p: Pen, m: Moment, tall: f64, px: f64) -> 
     if plays && m.t >= s.due {
         // A blink is short and the wait before the next one isn't regular.
         s.frame = if s.due == 0.0 { 0 } else { (s.frame + 1) % n }
-        let r = stream("${m.t}", "blink")
+        let when = ""
+        push_number(mut when, m.t, 10)
+        let r = stream(when, "blink")
         s.due = m.t + (if s.state == WORKING { 230.0 } else if s.frame == 1 { 130.0 } else { 2600.0 + r.next() * 2600.0 })
     }
     let goal = pose_of(s.state, if plays { s.frame } else { 0 })

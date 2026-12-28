@@ -50,14 +50,14 @@ priv fn bounds_of(list: [Part]) -> Box {
 /// The signed power that makes a superellipse: `sign(x) * |x|^e`.
 priv fn spow(x: f64, e: f64) -> f64 {
     if x == 0.0 { return 0.0 }
-    std.f64.copysign(std.f64.pow(std.f64.abs(x), e), x)
+    std.f64.copysign(pow(std.f64.abs(x), e), x)
 }
 /// A superellipse from round (`n` 2) to boxy (`n` 6), narrower at the top with a positive `taper`.
 priv fn blob(cx: f64, cy: f64, a: f64, b: f64, n: f64, taper: f64, count: u64) -> Vec<Pt> {
     let out = Vec.with_capacity<Pt>(count)
     let e = 2.0 / n
     for i in 0..count {
-        let (s, c) = std.f64.sin_cos(i.to_f64() / count.to_f64() * std.f64.TAU)
+        let (s, c) = sin_cos(i.to_f64() / count.to_f64() * std.f64.TAU)
         let y = spow(s, e)
         out.push(Pt { x: cx + a * spow(c, e) * (1.0 + taper * y), y: cy + b * y })
     }
@@ -66,7 +66,7 @@ priv fn blob(cx: f64, cy: f64, a: f64, b: f64, n: f64, taper: f64, count: u64) -
 @derive(Copy)
 struct Turn { at: Pt, angle: f64, sx: f64 = 1.0, sy: f64 = 1.0, dy: f64 = 0.0 }
 priv fn turn(mut pts: Vec<Pt>, t: Turn) {
-    let (s, c) = std.f64.sin_cos(t.angle)
+    let (s, c) = sin_cos(t.angle)
     for p in mut pts {
         let x = (p.x - t.at.x) * t.sx
         let y = (p.y - t.at.y) * t.sy
@@ -135,8 +135,8 @@ priv fn chest(kind: u64, y: f64, mut out: Vec<Part>) {
             let pts: Vec<Pt> = []
             for i in 0..28 {
                 let t = i.to_f64() / 28.0 * std.f64.TAU
-                let s = std.f64.sin(t)
-                let v = 13.0 * std.f64.cos(t) - 5.0 * std.f64.cos(2.0 * t) - 2.0 * std.f64.cos(3.0 * t) - std.f64.cos(4.0 * t)
+                let s = sin(t)
+                let v = 13.0 * cos(t) - 5.0 * cos(2.0 * t) - 2.0 * cos(3.0 * t) - cos(4.0 * t)
                 pts.push(Pt { x: 50.0 + 4.32 * s * s * s, y: y - 0.27 * v })
             }
             out.push(Part { name: "chest", role: .Glow, pts })
@@ -145,7 +145,7 @@ priv fn chest(kind: u64, y: f64, mut out: Vec<Part>) {
             let pts: Vec<Pt> = []
             for i in 0..10 {
                 let r: f64 = if i % 2 == 1 { 2.2 } else { 5.0 }
-                let (s, c) = std.f64.sin_cos(i.to_f64() / 10.0 * std.f64.TAU - std.f64.HALF_PI)
+                let (s, c) = sin_cos(i.to_f64() / 10.0 * std.f64.TAU - std.f64.HALF_PI)
                 pts.push(Pt { x: 50.0 + r * c, y: y + r * s })
             }
             out.push(Part { name: "chest", role: .Glow, join: .Straight, pts })
@@ -196,7 +196,7 @@ priv fn ear(d: Design, s: f64, cy: f64, mut head: Vec<Part>) {
     let z = d.n[SIDE_SIZE]
     let top = cy - b
     let v = std.f64.clamp(2.0 / b, -1.0, 1.0)
-    let edge = 50.0 + s * a * std.f64.pow(1.0 - std.f64.pow(std.f64.abs(v), d.n[ROUND]), 1.0 / d.n[ROUND]) * (1.0 + d.n[TAPER] * v)
+    let edge = 50.0 + s * a * pow(1.0 - pow(std.f64.abs(v), d.n[ROUND]), 1.0 / d.n[ROUND]) * (1.0 + d.n[TAPER] * v)
     match d.p[SIDE] {
         SIDE_PODS => head.push(Part { name: side_name("pod", s), role: .Shell, pts: blob(edge, cy + 3.0, 4.6 * z, 8.0 * z, 2.6, 0.0, 40) }),
         SIDE_PHONES => {
@@ -248,7 +248,7 @@ priv fn eye(d: Design, q: Pose, x: f64, y: f64, s: f64, vh: f64, mut head: Vec<P
             let w = std.f64.max(4.6, d.n[EYE_W] * 1.15)
             let pts: Vec<Pt> = []
             for i in 0..9 {
-                let (sin, cos) = std.f64.sin_cos(std.f64.PI * i.to_f64() / 8.0)
+                let (sin, cos) = sin_cos(std.f64.PI * i.to_f64() / 8.0)
                 pts.push(Pt { x: x - w * cos, y: y + 2.2 - 5.4 * sin })
             }
             head.push(Part { name, role: .Glow, join: .Line, line: 3.4, pts })

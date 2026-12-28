@@ -113,6 +113,8 @@ npm run demo    # http://127.0.0.1:4177
 
 **Animating avatars:** each is a strip of frames moved by one timer for the page. Keep it that way: drawing canvases or SVGs every frame cost 6 to 24 times as much in Safari's engine.
 
+**Keeping it small:** the module is about 57 KB zipped, and a test fails if it passes 62. Blood's standard library is exact and fast but not small: its JSON, number parsing and maths alone were half the module, so `words.blood` and `maths.blood` hold small versions. Check the size after calling something new from `std`.
+
 Blood is before 1.0 and changes without notice, so `workspace.blood` pins the compiler. The built `dist/` doesn't depend on it.
 
 MIT

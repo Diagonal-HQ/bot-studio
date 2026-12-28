@@ -54,7 +54,8 @@ pub fn distinct(id: str, team: [Recipe], keep: Recipe) -> Recipe {
     for k in 0..TRIES {
         let r = keep.clone()
         r.seed = id.clone()
-        r.mix = if k == 0 { "" } else { "$k" }
+        r.mix = ""
+        if k > 0 { push_whole(mut r.mix, k) }
         let d = nearest_of(glimpse(r.design()), others)
         if d > far {
             far = d

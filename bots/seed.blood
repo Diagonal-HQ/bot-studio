@@ -39,5 +39,5 @@ pub fn Rand.below(mut r: Rand, n: u64) -> u64 {
 pub fn Rand.bell(mut r: Rand) -> f64 {
     let u = std.f64.max(0.000000001, r.next())
     let v = r.next()
-    std.f64.clamp(std.f64.sqrt(-2.0 * std.f64.ln(u)) * std.f64.cos(6.2831853 * v), -2.0, 2.0)
+    std.f64.clamp(std.f64.sqrt(-2.0 * ln(u)) * cos(6.2831853 * v), -2.0, 2.0)
 }

@@ -8,13 +8,13 @@ pub struct Rgb { pub r: f64, pub g: f64, pub b: f64 }
 priv fn lit(x: f64) -> bool { x > -0.0005 && x < 1.0005 }
 priv fn encode_channel(v: f64) -> f64 {
     let x = std.f64.clamp(v, 0.0, 1.0)
-    std.f64.round(255.0 * (if x <= 0.0031308 { 12.92 * x } else { 1.055 * std.f64.pow(x, 1.0 / 2.4) - 0.055 }))
+    std.f64.round(255.0 * (if x <= 0.0031308 { 12.92 * x } else { 1.055 * pow(x, 1.0 / 2.4) - 0.055 }))
 }
 priv fn cube(x: f64) -> f64 { x * x * x }
 
 /// A colour from lightness, strength and hue in degrees, weakened just enough for a screen to show it.
 pub fn oklch(light: f64, chroma: f64, hue: f64) -> Rgb {
-    let (sin, cos) = std.f64.sin_cos(hue * std.f64.PI / 180.0)
+    let (sin, cos) = sin_cos(hue * std.f64.PI / 180.0)
     let c = std.f64.max(chroma, 0.0)
     while true {
         let a = c * cos
@@ -35,7 +35,7 @@ pub fn oklch(light: f64, chroma: f64, hue: f64) -> Rgb {
 
 priv fn linear(v: f64) -> f64 {
     let x = v / 255.0
-    if x <= 0.04045 { x / 12.92 } else { std.f64.pow((x + 0.055) / 1.055, 2.4) }
+    if x <= 0.04045 { x / 12.92 } else { pow((x + 0.055) / 1.055, 2.4) }
 }
 priv fn luminance(c: Rgb) -> f64 { 0.2126 * linear(c.r) + 0.7152 * linear(c.g) + 0.0722 * linear(c.b) }
 /// WCAG contrast, from 1 to 21.
@@ -49,9 +49,9 @@ pub fn oklab(c: Rgb) -> [f64; 3] {
     let r = linear(c.r)
     let g = linear(c.g)
     let b = linear(c.b)
-    let l = std.f64.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b)
-    let m = std.f64.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b)
-    let s = std.f64.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b)
+    let l = pow(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b, 1.0 / 3.0)
+    let m = pow(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b, 1.0 / 3.0)
+    let s = pow(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b, 1.0 / 3.0)
     [
         0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
         1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,

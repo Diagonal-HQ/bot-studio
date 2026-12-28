@@ -78,7 +78,12 @@ pub fn bot_design(handle: u64, recipe: [u8]) -> u32 {
 @export("bot_distinct")
 pub fn bot_distinct(handle: u64, id: [u8], team: [u8], keep: [u8]) -> u32 {
     let others: Vec<bots.Recipe> = []
-    for line in text_of(team).lines() { if !line.is_empty() { others.push(recipe_of(std.bytes.of_str(line))) } }
+    let from: u64 = 0
+    for i in 0..=team.len() {
+        if i < team.len() && team[i] != 10 { continue }
+        if i > from { others.push(recipe_of(team[from..i])) }
+        from = i + 1
+    }
     let kept = recipe_of(keep)
     let found = bots.distinct(text_of(id), others, kept).encode()
     std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say(found) }

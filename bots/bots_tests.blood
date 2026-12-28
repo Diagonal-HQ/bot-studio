@@ -159,3 +159,23 @@ test "a strip is its frames side by side" {
     assert all.ops.len() > one.ops.len() * 3
     for i in 0..one.ops.len() { assert all.ops[i] == one.ops[i] }
 }
+
+test "the small maths agrees with the exact kind" {
+    for i in 0..4000 {
+        let x = i.to_f64() * 0.0137 - 27.0
+        assert std.f64.abs(sin(x) - std.f64.sin(x)) < 0.0000000000001 && std.f64.abs(cos(x) - std.f64.cos(x)) < 0.0000000000001
+        let y = (i.to_f64() + 1.0) * 0.00071
+        assert std.f64.abs(ln(y) - std.f64.ln(y)) < 0.0000000000001
+        for e in [0.26f64, 1.0 / 2.4, 2.4, 6.5] { assert std.f64.abs(pow(y, e) / std.f64.pow(y, e) - 1.0) < 0.0000000000001 }
+    }
+    assert pow(0.0, 2.4) == 0.0 && pow(1.0, 7.0) == 1.0
+}
+test "recipes are read as strictly as JSON" {
+    for bad in ["{", "{}x", "{\"seed\":\"a\",}", "{\"seed\":\"a\" \"v\":1}", "{\"seed\":\"a\",\"v\":01}", "{\"seed\":\"a\",\"v\":1.}", "{\"seed\":\"a\\x\"}",
+        "{\"seed\":\"a\\u12\"}", "{\"seed\":\"a\",\"o\":{\"x\":[1,]}}", "{\"seed\":\"a\",\"o\":{\"x\":nul}}", "{seed:\"a\"}"] {
+        assert (try Recipe.parse(bad)).is_err()
+    }
+    let r = read(" { \"seed\" : \"\\ud83e\\udd16 \\ud800\" , \"o\" : { \"later\" : [ 1 , { \"a b\" : null } ] } } ")
+    assert r.seed == "🤖 \u{fffd}"
+    assert r.encode() == "{\"v\":1,\"seed\":\"🤖 \u{fffd}\",\"o\":{\"later\":[1,{\"a b\":null}]}}"
+}
