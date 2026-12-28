@@ -15,7 +15,7 @@ No images and no dependencies: every bot is drawn in code. Apps need no build st
 | `bot-studio/distinct` | 1.1 KB more | A new bot that looks like none of the team |
 | `bot-studio/tables` | 1.0 KB more | Every option, range and colour, for an editor of your own |
 
-[Install](#install) · [Names and recipes](#names-and-recipes) · [`<bot-avatar>`](#bot-avatar) · [`<bot-studio>`](#bot-studio-1) · [Frameworks](#frameworks) · [Without the elements](#without-the-elements) · [Good to know](#good-to-know) · [Work on it](#work-on-it)
+[Install](#install) · [Names and recipes](#names-and-recipes) · [Everything you can change](#everything-you-can-change) · [`<bot-avatar>`](#bot-avatar) · [`<bot-studio>`](#bot-studio-1) · [Frameworks](#frameworks) · [Without the elements](#without-the-elements) · [Good to know](#good-to-know) · [Work on it](#work-on-it)
 
 ## Install
 
@@ -59,7 +59,112 @@ Names are taken exactly: `scout`, `Scout` and `scout ` are three different robot
 
 **Two names can look alike.** There are ten base characters and 13 colours, so it happens as a team grows. See [`distinct`](#a-bot-unlike-the-others).
 
+## Everything you can change
+
+All of it goes in the recipe's `o`. Set as much or as little as you like: the name fills in the rest, and once everything is set it no longer affects the look.
+
+In HTML, put the JSON in single quotes:
+
+```html
+<!-- One part -->
+<bot-avatar bot='{"v":1,"seed":"scout","o":{"top":"halo"}}'></bot-avatar>
+
+<!-- Several parts, and a style -->
+<bot-avatar bot='{"v":1,"seed":"scout","o":{"top":"cap","side":"phones","eyes":"wide","visor":"mask","chest":"heart","skin":"flat"}}'></bot-avatar>
+
+<!-- Sizes -->
+<bot-avatar bot='{"v":1,"seed":"scout","o":{"headW":45,"eyeH":11,"arms":9}}'></bot-avatar>
+
+<!-- A colour, and the colour of the eyes -->
+<bot-avatar bot='{"v":1,"seed":"scout","o":{"hue":285,"chroma":0.17,"light":0.58,"glow":95}}'></bot-avatar>
+```
+
+In JavaScript, give the object itself:
+
+```js
+avatar.bot = { v: 1, seed: "scout", o: { top: "cap", skin: "flat" } };
+```
+
+**Parts**
+
+| Key | | Options |
+| --- | --- | --- |
+| `top` | On the head | `none` `antenna` `twin` `fin` `bolt` `sprout` `halo` `cap` |
+| `side` | Beside the head | `none` `pods` `phones` `ears` `horns` `bolts` |
+| `eyes` | Eyes | `pill` `round` `square` `wide` `dot` `slant` |
+| `visor` | The dark glass around the eyes | `band` `mask` `screen` `goggles` `bare` |
+| `chest` | On the body | `light` `heart` `bars` `star` `none` |
+| `skin` | The style it is drawn in | `gloss` `flat` `pencil` `pixel` `neon` `riso` |
+
+`pencil`, `pixel`, `neon` and `riso` need `import "bot-studio/styles"` too; without it they are drawn glossy.
+
+**Numbers**
+
+| Key | | Least | Most |
+| --- | --- | --- | --- |
+| `headW` | Head width | 30 | 45 |
+| `headH` | Head height | 24 | 38 |
+| `round` | How boxy the head is: 2 is an oval, 7 nearly a box | 2 | 7 |
+| `taper` | Below 0 is wider at the top, above 0 wider at the bottom | -0.22 | 0.22 |
+| `visorW` | Visor width, as a share of the head | 0.55 | 0.92 |
+| `visorH` | Visor height, as a share of the head | 0.34 | 0.8 |
+| `visorY` | Visor position, higher to lower | -0.15 | 0.3 |
+| `eyeW` | Eye width | 2.6 | 9 |
+| `eyeH` | Eye height | 2.6 | 11 |
+| `eyeGap` | Space between the eyes | 7 | 19 |
+| `eyeY` | Eye position, higher to lower | -0.35 | 0.35 |
+| `eyeTilt` | Eye tilt | -0.45 | 0.45 |
+| `bodyW` | Body width | 15 | 30 |
+| `bodyH` | Body height | 12 | 22 |
+| `arms` | Arm size | 4 | 9 |
+| `topSize` | Size of the top part | 0.6 | 1.5 |
+| `sideSize` | Size of the side parts | 0.6 | 1.5 |
+| `hue` | Body hue | 0 | 360 |
+| `chroma` | Strength of the body colour: 0 is grey | 0 | 0.24 |
+| `light` | Lightness of the body colour | 0.5 | 0.92 |
+| `glow` | Hue of the eyes | 0 | 360 |
+
+**Colours**
+
+Any colour works. These are the 13 that names pick from, and the editor's swatches:
+
+| | `hue` | `chroma` | `light` |
+| --- | --- | --- | --- |
+| Orange | 52 | 0.17 | 0.72 |
+| Red | 25 | 0.2 | 0.63 |
+| Pink | 350 | 0.18 | 0.72 |
+| Magenta | 315 | 0.19 | 0.62 |
+| Purple | 285 | 0.17 | 0.58 |
+| Blue | 255 | 0.16 | 0.65 |
+| Cyan | 215 | 0.13 | 0.75 |
+| Teal | 178 | 0.13 | 0.78 |
+| Green | 145 | 0.18 | 0.72 |
+| Lime | 118 | 0.19 | 0.83 |
+| Yellow | 92 | 0.17 | 0.86 |
+| White | 80 | 0.012 | 0.9 |
+| Grey | 270 | 0.03 | 0.55 |
+
+- **Always include `seed`.** A recipe without one isn't read as a recipe, so its changes are lost and you get some other bot. With no name to give, make an ID once and save it: `{ v: 1, seed: crypto.randomUUID() }`.
+- **Set `hue`, `chroma` and `light` together.** With `hue` alone the name still picks the other two, and a name that gives a white or grey body stays that way.
+- **Numbers are numbers:** `40`, not `"40"`. Text there, or an option that doesn't exist, is ignored and the name decides.
+- **Sizes past their range** are drawn at its end. Colours aren't held to theirs, so pass values you didn't make through [`tidy`](#your-own-editor).
+- **An apostrophe in the name** ends a single-quoted attribute early. Write it as `&#39;`, or set the `bot` property.
+- The ten base characters aren't an option. The name picks one, and the numbers above change its shape.
+
 ## `<bot-avatar>`
+
+```html
+<bot-avatar bot="scout"></bot-avatar>           <!-- idle, 32 pixels tall -->
+<bot-avatar bot="scout" size="64"></bot-avatar>
+
+<bot-avatar bot="scout" state="idle"></bot-avatar>
+<bot-avatar bot="scout" state="working"></bot-avatar>
+<bot-avatar bot="scout" state="approval"></bot-avatar>
+<bot-avatar bot="scout" state="question"></bot-avatar>
+<bot-avatar bot="scout" state="done"></bot-avatar>
+<bot-avatar bot="scout" state="failed"></bot-avatar>
+<bot-avatar bot="scout" state="offline"></bot-avatar>
+```
 
 | Attribute | |
 | --- | --- |
@@ -86,6 +191,15 @@ Change any of them and it draws itself again. It has a clear background and stan
   });
 </script>
 ```
+
+With a name field, and to match your app:
+
+```html
+<bot-studio bot="scout" named></bot-studio>
+<bot-studio bot="scout" style="--bot-accent: tomato; --bot-radius: 4px; --bot-font: Georgia"></bot-studio>
+```
+
+To carry on with a saved bot, give it the recipe: `studio.bot = recipe`.
 
 People can shuffle, pick from nine variations, choose parts, colours and one of six styles, move sliders, and drag the eyes or head on the robot itself. "Keep when shuffling" locks its shape, face, extras or colour. Undo goes back 100 steps, with ⌘Z or Ctrl+Z too (add Shift to redo). It fits from 360 pixels wide and follows a light or dark page.
 
@@ -156,7 +270,7 @@ Works in Node and in browsers. It is a still picture: the first frame of the sta
 ```js
 import { distinct } from "bot-studio/distinct";
 
-const recipe = distinct("bot_a1b2c3", team, { hue: 52 }); // save this
+const recipe = distinct("bot_a1b2c3", team, { hue: 52, chroma: 0.17, light: 0.72 }); // save this
 ```
 
 `team` is a list of the bots to differ from. It returns the name's own robot when that is different enough, and otherwise the most different of eight rolls, so a big team can still end up with two alike. The last argument is for what every bot should share: here, orange bodies.

@@ -36,6 +36,21 @@ for (const [i, [key, , , options]] of PARTS.entries()) options.forEach((option, 
 for (const name of names) assert.ok(COLOURS.some(([hue]) => hue === design(name).hue));
 ok("the tables agree with each other");
 
+// The README lists everything a recipe can change, and its examples work as written.
+const readme = read("README.md").toString();
+const row = (...cells) => assert.match(readme, new RegExp(`^\\| ${cells.map((c) => `${c}`.replaceAll(".", "\\.")).join(" \\| ")} \\|$`, "m"), `the README has no row for ${cells[0]}`);
+for (const [key, , , options] of PARTS) row(`\`${key}\``, "[^|]+", options.map((x) => `\`${x}\``).join(" "));
+for (const [key, , min, max] of NUMBERS) row(`\`${key}\``, "[^|]+", min, max);
+for (const colour of COLOURS) row("[^|]+", ...colour);
+for (const state in POSES) assert.ok(readme.includes(`<bot-avatar bot="scout" state="${state}">`), state);
+const examples = [...readme.matchAll(/bot='(\{.*?\})'/g)].map(([, json]) => json);
+assert.ok(examples.length > 3);
+for (const json of examples) {
+  assert.deepEqual(tidy(json), JSON.parse(json));
+  for (const [key, value] of Object.entries(JSON.parse(json).o)) assert.equal(design(json)[key], value, key);
+}
+ok("the README lists every option");
+
 const parts = Object.fromEntries(PARTS.map(([key, , , options]) => [key, options]));
 for (const bot of ["", "__proto__", "null", "5", "{nope", "é🤖\n".repeat(50), "x".repeat(9000), { v: 9, seed: "a", o: { headW: "wide", top: 7, hue: NaN, eyes: "xou", later: {} } }])
   for (const poses of Object.values(POSES)) for (const pose of poses) for (const [, , p] of shape(bot, pose)[1]) assert.ok(p.every(Number.isFinite));
