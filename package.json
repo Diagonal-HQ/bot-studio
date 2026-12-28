@@ -78,6 +78,7 @@
     "build": "node js/build.mjs",
     "demo": "node js/build.mjs demo",
     "pictures": "node docs/pictures.mjs",
+    "prepare": "npm run build",
     "prepublishOnly": "npm test"
   },
   "devDependencies": {

@@ -14,7 +14,7 @@ npm run demo       # http://127.0.0.1:4177
 npm run pictures   # draws the README's pictures again
 ```
 
-Commit `dist/` along with your change, so a branch or commit can be installed straight from GitHub too.
+`dist/` isn't in git. `npm install` builds it, and so does installing a branch straight from GitHub.
 
 ## Layout
 
@@ -54,7 +54,7 @@ Bot Studio began in [Blood](https://blood-lang.org), compiled to WebAssembly. Pl
 1. Set the new version in `package.json` and in the README's CDN link, run `npm install` to update the lockfile, and commit.
 2. `git tag v0.0.0 && git push origin main v0.0.0`, with the real version.
 
-The [Publish](.github/workflows/publish.yml) action then runs every test and publishes to npm. It stops if the tag and `package.json` disagree, or if `dist/` isn't what the build makes.
+The [Publish](.github/workflows/publish.yml) action then runs every test and publishes to npm. It stops if the tag and `package.json` disagree.
 
 To try it without publishing, run it by hand from the Actions tab on a branch.
 
