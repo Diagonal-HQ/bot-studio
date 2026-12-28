@@ -8,7 +8,7 @@ declare module "react" {
   namespace JSX {
     interface IntrinsicElements {
       "bot-avatar": Tag<BotAvatar, { bot: Bot; state?: State; size?: number }>;
-      "bot-studio": Tag<BotStudio, { bot: Bot; named?: boolean; onchange?: (e: CustomEvent<Recipe>) => void; oninput?: (e: CustomEvent<Recipe>) => void }>;
+      "bot-studio": Tag<BotStudio, { bot: Bot; named?: boolean; download?: boolean; onchange?: (e: CustomEvent<Recipe>) => void; oninput?: (e: CustomEvent<Recipe>) => void }>;
     }
   }
 }

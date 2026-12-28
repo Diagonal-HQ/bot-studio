@@ -14,6 +14,7 @@ declare module "react" {
             "bot-studio": Tag<BotStudio, {
                 bot: Bot;
                 named?: boolean;
+                download?: boolean;
                 onchange?: (e: CustomEvent<Recipe>) => void;
                 oninput?: (e: CustomEvent<Recipe>) => void;
             }>;

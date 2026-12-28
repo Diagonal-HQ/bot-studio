@@ -22,8 +22,8 @@ async function make() {
   const { code } = await minify(readFileSync("dist/index.js", "utf8"), { module: true, ecma: 2022, compress: { passes: 6, unsafe_math: true, unsafe_arrows: true, pure_getters: true } });
   writeFileSync("dist/index.js", code);
   // The others share the first file instead of carrying their own copy.
-  const extras = ["studio", "styles", "tables", "distinct", "svg"];
-  const shared = { name: "shared", setup: (b) => b.onResolve({ filter: /^\.\/(core|styles)\.js$/ }, ({ path }) => ({ path: path === "./core.js" ? "./index.js" : path, external: true })) };
+  const extras = ["studio", "styles", "tables", "distinct", "svg", "export"];
+  const shared = { name: "shared", setup: (b) => b.onResolve({ filter: /^\.\/(core|styles|svg|export)\.js$/ }, ({ path }) => ({ path: path === "./core.js" ? "./index.js" : path, external: true })) };
   await build({ ...options, entryPoints: extras.map((name) => `js/src/${name}.ts`), plugins: [shared] });
   run("tsc", "-p", "js");
   for (const name of ["index", ...extras]) console.log(`${name}.js`.padEnd(12), gzipSync(readFileSync(`dist/${name}.js`), { level: 9 }).length, "bytes zipped");

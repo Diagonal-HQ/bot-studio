@@ -42,15 +42,16 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 - **Customisable.** 36 parts in six groups, any colour, and 21 numbers to adjust.
 - **Expressive.** Seven states, from working to offline, so a bot can show what it is doing.
 - **An editor included.** Shuffle, variations, sliders, dragging, undo and redo, from the keyboard too.
+- **Downloads.** Save a bot as an SVG, PNG, JPEG or animated GIF, made in the browser.
 - **Works anywhere.** Standard web components for any framework, plus canvas and SVG, in browsers and Node.
 - **Accessible.** Avatars are named for screen readers and keep still for people who ask for less motion.
 
 ## Contents
 
 - [Installation](#installation)
-- [Usage](#usage): [names](#names) · [recipes](#recipes) · [states](#states) · [the editor](#the-editor)
+- [Usage](#usage): [names](#names) · [recipes](#recipes) · [states](#states) · [the editor](#the-editor) · [downloads](#downloads)
 - [Customisation](#customisation): [parts](#parts) · [numbers](#numbers) · [colours](#colours)
-- [API reference](#api-reference): [`<bot-avatar>`](#bot-avatar) · [`<bot-studio>`](#bot-studio-1) · [`draw`](#draw) · [`svg`](#svg) · [`distinct`](#distinct) · [`tables`](#tables)
+- [API reference](#api-reference): [`<bot-avatar>`](#bot-avatar) · [`<bot-studio>`](#bot-studio-1) · [`draw`](#draw) · [`svg`](#svg) · [`export`](#export) · [`distinct`](#distinct) · [`tables`](#tables)
 - [Frameworks](#frameworks): [React](#react) · [Vue](#vue) · [server rendering](#server-rendering)
 - [Modules and sizes](#modules-and-sizes)
 - [Compatibility](#compatibility)
@@ -62,7 +63,7 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 With npm:
 
 ```sh
-npm install github:owenconti/bot-studio#v0.2.0
+npm install github:owenconti/bot-studio#v0.3.0
 ```
 
 ```js
@@ -72,7 +73,7 @@ import "bot-studio";
 Or from a CDN, with nothing to install or build:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/gh/owenconti/bot-studio@v0.2.0/dist/index.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/gh/owenconti/bot-studio@v0.3.0/dist/index.js"></script>
 ```
 
 > [!NOTE]
@@ -158,6 +159,26 @@ Your app saves the recipe; the editor stores nothing. To carry on with a saved b
 
 > [!IMPORTANT]
 > The editor offers all six styles, but pencil, pixel, neon and riso are a file of their own. Add `import "bot-studio/styles"` on every page that shows bots, not just the editor's. Without it they are drawn glossy.
+
+### Downloads
+
+Add `download` to the editor for buttons that save the bot as an SVG, PNG, JPEG or GIF:
+
+```html
+<bot-studio bot="scout" download></bot-studio>
+```
+
+They save the state shown in the preview, 512 pixels tall. The code behind them loads on the first click.
+
+Or do it from a button of your own:
+
+```js
+import { download } from "bot-studio/export";
+
+button.onclick = () => download("scout", "gif", { state: "working" }); // scout-working.gif
+```
+
+GIFs move when the state does: `working` goes round and `idle` blinks. The other states give a still one. See [`export`](#export) for sizes and backgrounds.
 
 ## Customisation
 
@@ -304,6 +325,7 @@ Change any of them and it draws itself again. The background is clear.
 | --- | --- |
 | `bot` | The bot to edit, as for an avatar. As a property it can also be read. |
 | `named` | An attribute that adds a name field. Leave it out when your app decides the name. |
+| `download` | An attribute that adds the [download](#downloads) buttons. |
 | `recipe` | The current recipe. |
 | `undo()`, `redo()` | The buttons, from code. |
 
@@ -352,6 +374,33 @@ svg("scout", { state: "done", size: 64 }); // "<svg …>"
 ```
 
 It is a still picture: the first frame of the state, `idle` and 64 pixels tall unless you say. Names are escaped, so the result is safe to put in a page. Some email programs don't show SVGs; turn it into a PNG for those.
+
+### `export`
+
+Turns a bot into a file, in the browser. Nothing is sent anywhere.
+
+```js
+import { download, picture } from "bot-studio/export";
+
+await download("scout", "png");                                         // saves scout.png
+await download("scout", "png", { size: 1024, name: "profile" });        // saves profile.png
+await download("scout", "jpeg", { background: "#0891b2" });             // saves scout.jpg
+await download("scout", "gif", { state: "working", size: 256 });        // saves scout-working.gif
+
+const file = await picture("scout", "png", { size: 256 });              // a Blob, to upload or copy
+```
+
+| Option | Default | Description |
+| --- | --- | --- |
+| `state` | `idle` | The state to draw. |
+| `size` | `512` | Height in pixels. The width is the height divided by 1.08. |
+| `background` | Clear | Any CSS colour. A JPEG can't be clear, so it is white unless you say. |
+| `name` | The bot's name and state | For `download`: the file's name, without its ending. |
+
+- **GIF edges:** each dot of a GIF is solid or clear, so a clear one has slightly rough edges, and the glow of `neon` is cut short. Give it a `background` to smooth them.
+- **Styles:** import `bot-studio/styles` if your bots use them, as for avatars. The editor already does.
+- **Where downloads are blocked:** a sandboxed frame needs `allow-downloads`, and some apps with a web view inside ignore downloads. Use `picture` there and save the file your own way.
+- **On a server,** use [`svg`](#svg). The others need a browser's canvas.
 
 ### `distinct`
 
@@ -428,9 +477,10 @@ Import only what a page needs. Sizes are zipped, and each is on top of the first
 | Module | Size | Contents |
 | --- | --- | --- |
 | `bot-studio` | 4.4 KB | `<bot-avatar>` and `draw` |
-| `bot-studio/studio` | 6.5 KB | `<bot-studio>`, the editor. Brings `styles` with it |
+| `bot-studio/studio` | 6.7 KB | `<bot-studio>`, the editor. Brings `styles` with it |
 | `bot-studio/styles` | 2.3 KB | Pencil, pixel, neon and riso, beside gloss and flat |
 | `bot-studio/svg` | 1.8 KB | `svg` |
+| `bot-studio/export` | 1.7 KB | `download` and `picture`. Brings `svg` with it |
 | `bot-studio/distinct` | 1.1 KB | `distinct` and `difference` |
 | `bot-studio/tables` | 1.0 KB | Options, ranges and colours |
 

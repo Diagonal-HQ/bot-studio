@@ -1,6 +1,6 @@
 {
   "name": "bot-studio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Little robots drawn from a name, in under 5 KB, and an editor to customise them. No images, no dependencies.",
   "license": "MIT",
   "repository": {
@@ -31,6 +31,10 @@
     "./svg": {
       "types": "./dist/svg.d.ts",
       "default": "./dist/svg.js"
+    },
+    "./export": {
+      "types": "./dist/export.d.ts",
+      "default": "./dist/export.js"
     },
     "./distinct": {
       "types": "./dist/distinct.d.ts",

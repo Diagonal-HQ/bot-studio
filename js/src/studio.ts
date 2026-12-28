@@ -3,6 +3,7 @@
  *  here by itself. */
 import { draw, POSES, type Bot, type Pose, type Recipe, type State } from "./core.js";
 import "./styles.js";
+import type { Format } from "./export.js";
 import css from "./studio.css";
 import { COLOURS, design, fit, GROUPS, NUMBERS, PARTS, tidy } from "./tables.js";
 
@@ -37,7 +38,7 @@ const painted = ([hue, chroma, light]: readonly number[]) => ({ hue, chroma, lig
 let made = 0;
 
 export class BotStudio extends Base {
-  static observedAttributes = ["bot", "named"];
+  static observedAttributes = ["bot", "named", "download"];
   #root: ShadowRoot;
   #recipe?: Recipe;
   #past: Recipe[] = [];
@@ -112,7 +113,7 @@ export class BotStudio extends Base {
   }
   attributeChangedCallback(name: string) {
     if (!this.#built) return;
-    if (name === "named") return this.#build();
+    if (name !== "bot") return this.#build();
     const next = tidy(this.getAttribute("bot") || "");
     if (same(next, this.#recipe!)) return;
     this.#before = undefined;
@@ -331,7 +332,24 @@ export class BotStudio extends Base {
         button("Reset", () => this.#commit({ v: this.#recipe!.v, seed: this.#recipe!.seed }), () => !!(this.#recipe!.o || this.#recipe!.mix)),
       ),
     );
+    if (this.hasAttribute("download")) out.push(this.#files());
     return out;
+  }
+  /** The bot as it stands in the preview, as a file. What makes them is fetched on the first click. */
+  #files(): Node {
+    const said = el("div", { className: "said", role: "status" });
+    const buttons = (["svg", "png", "jpeg", "gif"] as Format[]).map((format) => {
+      const save = async () => {
+        said.textContent = "";
+        try {
+          await (await import("./export.js")).download(this.#recipe!, format, { state: this.#state });
+        } catch {
+          said.textContent = "That didn't download. Try again.";
+        }
+      };
+      return el("button", { className: "btn", ariaLabel: `Download ${format.toUpperCase()}`, onclick: save }, format.toUpperCase());
+    });
+    return el("div", { role: "group", ariaLabel: "Download" }, el("div", { className: "legend" }, "Download"), el("div", { className: "bar" }, ...buttons), said);
   }
   #pointer(canvas: HTMLCanvasElement, box: HTMLElement) {
     let pull: ((x: number, y: number) => void) | undefined;

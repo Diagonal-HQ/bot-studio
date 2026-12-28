@@ -25,6 +25,7 @@ Commit `dist/` along with your change: apps install it straight from GitHub, wit
 | `js/src/studio.ts` | The editor |
 | `js/src/styles.ts` | Pencil, pixel, neon and riso |
 | `js/src/svg.ts` | A bot as an SVG |
+| `js/src/export.ts`, `gif.ts` | A bot as a file, and the GIF writer |
 | `js/src/distinct.ts` | A bot unlike the others |
 | `js/test/` | Tests for Node and for Chrome |
 

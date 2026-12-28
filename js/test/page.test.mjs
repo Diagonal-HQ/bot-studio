@@ -1,6 +1,6 @@
 // The example page in Chrome, used as a person would.
 import assert from "node:assert/strict";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ channel: "chrome" });
@@ -148,6 +148,86 @@ await page.locator("#theme").click();
 await tab("Style");
 await shot("light");
 ok("still with reduced motion; fits 360 px; light");
+
+// Every file is opened again and set against what the canvas draws.
+const files = await page.evaluate(async () => {
+  const { picture } = await import("/dist/export.js");
+  const { draw, POSES } = await import("/dist/index.js");
+  const sheet = () => new OffscreenCanvas(237, 256).getContext("2d", { willReadFrequently: true });
+  const dots = (ctx) => ctx.getImageData(0, 0, 237, 256).data;
+  /** The furthest apart two pictures are on average, from 0 to 255, over the dots that are solid in both, and how many are solid in one only. */
+  const apart = (a, b) => {
+    let [sum, n, odd] = [0, 0, 0];
+    for (let i = 0; i < a.length; i += 4) {
+      if (a[i + 3] > 250 && b[i + 3] > 250) n++, (sum += Math.max(...[0, 1, 2].map((k) => Math.abs(a[i + k] - b[i + k]))));
+      else if (a[i + 3] > 250 ? b[i + 3] < 5 : a[i + 3] < 5 && b[i + 3] > 250) odd++;
+    }
+    return [sum / n, odd];
+  };
+  const out = [];
+  for (const skin of ["gloss", "flat", "pencil", "pixel", "neon", "riso"])
+    for (const state of ["working", "idle", "done"]) {
+      const bot = { v: 1, seed: "scout", o: { skin } };
+      const file = await picture(bot, "gif", { state, size: 256 });
+      const decoder = new ImageDecoder({ data: file.stream(), type: file.type });
+      await decoder.completed;
+      const track = decoder.tracks.selectedTrack;
+      const times = [];
+      let [most, odd] = [0, 0];
+      for (let i = 0; i < track.frameCount; i++) {
+        const { image } = await decoder.decode({ frameIndex: i });
+        const [seen, real] = [sheet(), sheet()];
+        seen.drawImage(image, 0, 0);
+        draw(real, bot, 256, POSES[state][i]);
+        const [far, some] = apart(dots(seen), dots(real));
+        [most, odd] = [Math.max(most, far), Math.max(odd, some)];
+        times.push(image.duration / 1000);
+      }
+      out.push(["gif", skin, state, times, most, odd, `${track.repetitionCount}`]);
+    }
+  for (const format of ["svg", "png", "jpeg"])
+    for (const background of [undefined, "tomato", "nonsense"]) {
+      const file = await picture("scout", format, { size: 256, background });
+      const image = new Image();
+      image.src = URL.createObjectURL(file);
+      await image.decode();
+      const [seen, real] = [sheet(), sheet()];
+      seen.drawImage(image, 0, 0, 237, 256);
+      draw(real, "scout", 256);
+      out.push([format, background ?? "none", file.type, [...dots(seen).slice(0, 4)], ...apart(dots(seen), dots(real).map((v, i, all) => (all[i | 3] > 250 ? v : 0)))]);
+    }
+  return out;
+});
+for (const [format, a, b, c, far, odd, loops] of files) {
+  const what = `${format} ${a} ${b}: ${far}, ${odd}`;
+  // Backgrounds fill what was clear, so only the bot itself is compared there.
+  // A JPEG blurs colour across edges.
+  assert.ok(far < (format === "jpeg" ? 9 : 6), what);
+  if (format === "gif") {
+    assert.equal(odd, 0, what);
+    assert.deepEqual(c, { working: [170, 170, 170, 170], idle: [3230, 170], done: [3230] }[b], what);
+    if (b !== "done") assert.equal(loops, "Infinity");
+  } else {
+    assert.equal(b, { svg: "image/svg+xml", png: "image/png", jpeg: "image/jpeg" }[format]);
+    const corner = a === "tomato" ? [255, 99, 71, 255] : format === "jpeg" ? [255, 255, 255, 255] : [0, 0, 0, 0];
+    assert.ok(corner.every((v, i) => Math.abs(v - c[i]) < 4), `${what} ${c}`);
+  }
+}
+ok("SVG, PNG, JPEG and GIF, opened again and compared");
+
+await studio.evaluate((e) => (e.bot = { v: 1, seed: "../Zoë 🤖 & co.", o: { skin: "neon" } }));
+await studio.getByRole("radio", { name: "working" }).focus();
+await page.keyboard.press("Space");
+const saved = [];
+for (const [format, start] of [["SVG", "<svg "], ["PNG", "\x89PNG"], ["JPEG", "\xff\xd8\xff"], ["GIF", "GIF89a"]]) {
+  const [file] = await Promise.all([page.waitForEvent("download"), button(`Download ${format}`).click()]);
+  assert.ok(readFileSync(await file.path()).toString("latin1").startsWith(start), format);
+  saved.push(file.suggestedFilename());
+}
+assert.deepEqual(saved, ["svg", "png", "jpg", "gif"].map((end) => `Zoë-co-working.${end}`));
+await studio.evaluate((e) => e.removeAttribute("download"));
+assert.equal(await button("Download PNG").count(), 0);
+ok("the editor's downloads, by name, and gone without the attribute");
 
 // A page that only shows bots: the other styles are a file of their own, and avatars take them up when they arrive.
 const alone = `<!doctype html><link rel="icon" href="data:,"><bot-avatar bot='{"seed":"scout","o":{"skin":"neon"}}' state="done" size="60"></bot-avatar><script type="module">import "/dist/index.js";</script>`;
