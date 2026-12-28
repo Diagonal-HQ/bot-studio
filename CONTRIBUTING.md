@@ -1,0 +1,49 @@
+# Contributing
+
+Issues and pull requests are welcome. For a bot that looks wrong, include its recipe and the browser you saw it in.
+
+## Setup
+
+You need Node 22 or later, and Chrome for the tests.
+
+```sh
+npm install
+npm test           # builds, then the Node and Chrome tests
+npm run build      # makes dist/
+npm run demo       # http://127.0.0.1:4177
+npm run pictures   # draws the README's pictures again
+```
+
+Commit `dist/` along with your change: apps install it straight from GitHub, with no build step.
+
+## Layout
+
+| File | Contents |
+| --- | --- |
+| `js/src/core.ts` | From a name to outlines to paint, and `<bot-avatar>` |
+| `js/src/tables.ts` | What can be changed, with labels, for editors |
+| `js/src/studio.ts` | The editor |
+| `js/src/styles.ts` | Pencil, pixel, neon and riso |
+| `js/src/svg.ts` | A bot as an SVG |
+| `js/src/distinct.ts` | A bot unlike the others |
+| `js/test/` | Tests for Node and for Chrome |
+
+## Adding to it
+
+**A new part** is a row in `SHAPES` and its second and third letters in `OPTIONS`, both in `core.ts`, and its name in `tables.ts`. The editor builds its controls from `tables.ts`. Add options at the end of their list.
+
+**A new style** is a function in `styles.ts` and a name at the end of `skin` in `tables.ts`, with its two letters in `OPTIONS`.
+
+Tests check that `core.ts` and `tables.ts` agree, and that the README lists every option.
+
+## Rules to keep
+
+**What a name gives never changes.** Changing it needs a new recipe version, or everyone's bots change: see [recipe versions](docs/VERSIONS.md). A test guards it.
+
+**Showing bots stays under 5,000 bytes zipped.** A test fails past that. Small parts are rows in one table, not code, and anything only an editor needs stays out of `core.ts`.
+
+**One timer moves every avatar.** Each is a strip of frames, moved along together. Drawing canvases or SVGs every frame cost 6 to 24 times as much in Safari's engine.
+
+## Background
+
+Bot Studio began in [Blood](https://blood-lang.org), compiled to WebAssembly. Plain JavaScript draws the same bots in 600 bytes less, starts sooner, and works on sites that don't allow WebAssembly.

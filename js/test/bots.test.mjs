@@ -49,7 +49,9 @@ for (const json of examples) {
   assert.deepEqual(tidy(json), JSON.parse(json));
   for (const [key, value] of Object.entries(JSON.parse(json).o)) assert.equal(design(json)[key], value, key);
 }
-ok("the README lists every option");
+for (const [name, size] of [...readme.matchAll(/^\| `bot-studio(?:\/(\w+))?` \| ([\d.]+) KB/gm)].map(([, name = "index", size]) => [name, size])) assert.ok(Math.abs(zipped(name) / 1000 - size) < 0.1, `the README says ${name} is ${size} KB, and it is ${zipped(name)} bytes`);
+assert.ok(readme.includes(`${PARTS.reduce((sum, [, , , options]) => sum + options.length, 0)} parts in six groups`));
+ok("the README lists every option, and the right sizes");
 
 const parts = Object.fromEntries(PARTS.map(([key, , , options]) => [key, options]));
 for (const bot of ["", "__proto__", "null", "5", "{nope", "é🤖\n".repeat(50), "x".repeat(9000), { v: 9, seed: "a", o: { headW: "wide", top: 7, hue: NaN, eyes: "xou", later: {} } }])

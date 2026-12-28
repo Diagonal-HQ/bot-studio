@@ -52,7 +52,8 @@
     "check": "tsc -p js",
     "test": "node js/build.mjs test",
     "build": "node js/build.mjs",
-    "demo": "node js/build.mjs demo"
+    "demo": "node js/build.mjs demo",
+    "pictures": "node docs/pictures.mjs"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",
