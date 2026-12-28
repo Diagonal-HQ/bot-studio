@@ -18,6 +18,7 @@
 </p>
 
 <p align="center">
+  <a href="https://engineering.godiagonal.com/lab/bot-studio">Live demo</a> ·
   <a href="#installation">Installation</a> ·
   <a href="#usage">Usage</a> ·
   <a href="#customisation">Customisation</a> ·
@@ -35,7 +36,8 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 ```
 
 <p align="center">
-  <img src="docs/demo.gif" alt="A demo of the editor: typing a name makes a robot, then its eyes are dragged apart and it gets a sprout, a new colour and other drawing styles, while the JSON to save updates below" width="720">
+  <a href="https://engineering.godiagonal.com/lab/bot-studio"><img src="docs/demo.gif" alt="A demo of the editor: typing a name makes a robot, then its eyes are dragged apart and it gets a sprout, a new colour and other drawing styles, while the JSON to save updates below" width="720"></a><br>
+  <a href="https://engineering.godiagonal.com/lab/bot-studio">Try the live demo</a>
 </p>
 
 ## Features
