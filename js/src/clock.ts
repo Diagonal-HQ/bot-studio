@@ -1,6 +1,6 @@
 /** One shared clock for every avatar: a single timer moves each strip's background only when its frame is due, so a
  *  page full of bots costs a few style writes a second, and nothing while hidden or with reduced motion. Don't swap it
- *  for CSS `steps()` animations or canvases drawn each frame: in WebKit those cost 6 to 20 times as much. */
+ *  for CSS `steps()` animations or canvases drawn each frame: in WebKit those cost 6 to 24 times as much. */
 const STEP = 170;
 /** An idle bot blinks (its second frame) once in this many steps. */
 const BLINK = 20;

@@ -80,6 +80,8 @@ Commands: `pick KEY OPTION`, `colour N`, `set KEY NUMBER` then `settle`, `shuffl
 deps: [Dep { name: "bots", source: .Git { url: "file:///path/to/bot-studio", rev: "SHA", path: "bots" }, caps: [] }]
 ```
 
+Then `blood pkg lock`, and:
+
 ```blood
 let r = bots.Recipe.new("scout")
 let svg = bots.svg_of(r.design(), bots.pose_of(bots.WORKING, 0), r.seed, 256.0, "scout")
@@ -109,7 +111,7 @@ npm run demo    # http://127.0.0.1:4177
 
 **Changing what a name gives** needs a new recipe version, or everyone's bots change: see [docs/VERSIONS.md](docs/VERSIONS.md). A test guards it.
 
-**Animating avatars:** each is a strip of frames moved by one timer for the page. Keep it that way: drawing canvases or SVGs every frame cost 6 to 20 times as much in Safari's engine.
+**Animating avatars:** each is a strip of frames moved by one timer for the page. Keep it that way: drawing canvases or SVGs every frame cost 6 to 24 times as much in Safari's engine.
 
 Blood is before 1.0 and changes without notice, so `workspace.blood` pins the compiler. The built `dist/` doesn't depend on it.
 
