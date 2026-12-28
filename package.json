@@ -3,6 +3,7 @@
   "version": "0.1.0",
   "description": "Little robots drawn from a name, and an editor to customise them. Written in Blood, runs anywhere as WebAssembly.",
   "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/owenconti/bot-studio.git" },
   "type": "module",
   "sideEffects": ["./dist/index.js"],
   "main": "./dist/index.js",

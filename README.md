@@ -9,7 +9,7 @@ Written in [Blood](https://blood-lang.org) and compiled to WebAssembly, with a t
 ## Use it in a web app
 
 ```sh
-npm install file:../bot-studio
+npm install github:owenconti/bot-studio
 ```
 
 ```html
@@ -77,7 +77,7 @@ Commands: `pick KEY OPTION`, `colour N`, `set KEY NUMBER` then `settle`, `shuffl
 ## Use it in a Blood program
 
 ```
-deps: [Dep { name: "bots", source: .Git { url: "file:///path/to/bot-studio", rev: "SHA", path: "bots" }, caps: [] }]
+deps: [Dep { name: "bots", source: .Git { url: "https://github.com/owenconti/bot-studio.git", rev: "SHA", path: "bots" }, caps: [] }]
 ```
 
 Then `blood pkg lock`, and:
