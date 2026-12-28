@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import { gzipSync } from "node:zlib";
 import { POSES, shape } from "../../dist/index.js";
 import { ALIKE, difference, distinct } from "../../dist/distinct.js";
+import { embed } from "../../dist/export.js";
 import { svg } from "../../dist/svg.js";
 import { COLOURS, design, NUMBERS, PARTS, tidy } from "../../dist/tables.js";
 import "../../dist/styles.js";
@@ -74,7 +75,20 @@ for (const skin of parts.skin)
     for (const [, id] of drawn.matchAll(/(?:url\(|href=")#([^)"]+)/g)) assert.ok(drawn.includes(`id="${id}"`));
   }
 assert.equal(typeof Path2D, "undefined");
+assert.ok(svg("scout", { size: 512 }).length < 10000, "512px gloss SVG stays compact");
 ok("SVG in every style");
+
+for (const skin of parts.skin)
+  for (const size of [18, 64]) {
+    const snippet = embed({ v: 1, seed: 'x"><script>&', o: { skin } }, { state: "offline", size, background: "</script><script>alert(1)" });
+    assert.match(snippet, /^<canvas [^>]*aria-label="x&#34;&#62;&#60;script&#62;&#38;, offline"><\/canvas><script>.*<\/script>$/s);
+    assert.equal(snippet.match(/<\/script>/g).length, 1, "background cannot break out of script");
+    assert.ok(!/setInterval|NaN|undefined|Infinity/.test(snippet), skin);
+  }
+const idleSnippet = embed("scout");
+assert.ok(idleSnippet.includes("setInterval") && idleSnippet.length < 6500, `idle embed is ${idleSnippet.length} bytes`);
+assert.equal(typeof Path2D, "undefined");
+ok("self-contained code embed in every style");
 
 assert.equal(difference("scout", "scout"), 0);
 const team = [];

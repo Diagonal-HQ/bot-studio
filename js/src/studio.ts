@@ -335,7 +335,7 @@ export class BotStudio extends Base {
     if (this.hasAttribute("download")) out.push(this.#files());
     return out;
   }
-  /** The bot as it stands in the preview, as a file. What makes them is fetched on the first click. */
+  /** The bot as it stands in the preview, as a file or embeddable code. What makes them is fetched on the first click. */
   #files(): Node {
     const said = el("div", { className: "said", role: "status" });
     const buttons = (["svg", "png", "jpeg", "gif"] as Format[]).map((format) => {
@@ -349,6 +349,26 @@ export class BotStudio extends Base {
       };
       return el("button", { className: "btn", ariaLabel: `Download ${format.toUpperCase()}`, onclick: save }, format.toUpperCase());
     });
+    const copy = async () => {
+      said.textContent = "";
+      try {
+        const snippet = (await import("./export.js")).embed(this.#recipe!, { state: this.#state });
+        try {
+          await navigator.clipboard.writeText(snippet);
+        } catch {
+          const area = el("textarea", { value: snippet, className: "sr" });
+          this.#root.append(area);
+          area.select();
+          const ok = document.execCommand("copy");
+          area.remove();
+          if (!ok) throw 0;
+        }
+        said.textContent = `Copied code (${(snippet.length / 1000).toFixed(1)} KB).`;
+      } catch {
+        said.textContent = "That didn't copy. Try again.";
+      }
+    };
+    buttons.push(el("button", { className: "btn", ariaLabel: "Copy code", onclick: copy }, "Code"));
     return el("div", { role: "group", ariaLabel: "Download" }, el("div", { className: "legend" }, "Download"), el("div", { className: "bar" }, ...buttons), said);
   }
   #pointer(canvas: HTMLCanvasElement, box: HTMLElement) {

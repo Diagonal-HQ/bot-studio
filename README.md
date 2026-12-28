@@ -46,7 +46,7 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 - **Customisable.** 36 parts in six groups, any colour, and 21 numbers to adjust.
 - **Expressive.** Seven states, from working to offline, so a bot can show what it is doing.
 - **An editor included.** Shuffle, variations, sliders, dragging, undo and redo, from the keyboard too.
-- **Downloads.** Save a bot as an SVG, PNG, JPEG or animated GIF, made in the browser.
+- **Downloads.** Save a bot as an SVG, PNG, JPEG or animated GIF, or copy it as a self-contained code snippet, all made in the browser.
 - **Works anywhere.** Standard web components for any framework, plus canvas and SVG, in browsers and Node.
 - **Accessible.** Avatars are named for screen readers and keep still for people who ask for less motion.
 
@@ -163,23 +163,24 @@ Your app saves the recipe; the editor stores nothing. To carry on with a saved b
 
 ### Downloads
 
-Add `download` to the editor for buttons that save the bot as an SVG, PNG, JPEG or GIF:
+Add `download` to the editor for buttons that save the bot as an SVG, PNG, JPEG or GIF, or copy it as a self-contained HTML snippet:
 
 ```html
 <bot-studio bot="scout" download></bot-studio>
 ```
 
-They save the state shown in the preview, 512 pixels tall. The code behind them loads on the first click.
+The files save the state shown in the preview, 512 pixels tall; **Code** copies a `<canvas>` + `<script>` snippet that draws and animates the bot with no files or network requests. The code behind them loads on the first click.
 
 Or do it from a button of your own:
 
 ```js
-import { download } from "@diagonal-hq/bot-studio/export";
+import { download, embed } from "@diagonal-hq/bot-studio/export";
 
 button.onclick = () => download("scout", "gif", { state: "working" }); // scout-working.gif
+const html = embed("scout", { state: "working" });                     // "<canvas …></canvas><script>…</script>"
 ```
 
-GIFs move when the state does: `working` goes round and `idle` blinks. The other states give a still one. See [`export`](#export) for sizes and backgrounds.
+GIFs and code snippets move when the state does: `working` goes round and `idle` blinks. The other states hold still. See [`export`](#export) for sizes and backgrounds.
 
 ## Customisation
 
@@ -378,10 +379,10 @@ It is a still picture: the first frame of the state, `idle` and 64 pixels tall u
 
 ### `export`
 
-Turns a bot into a file, in the browser. Nothing is sent anywhere.
+Turns a bot into a file or a self-contained code snippet. Nothing is sent anywhere.
 
 ```js
-import { download, picture } from "@diagonal-hq/bot-studio/export";
+import { download, embed, picture } from "@diagonal-hq/bot-studio/export";
 
 await download("scout", "png");                                         // saves scout.png
 await download("scout", "png", { size: 1024, name: "profile" });        // saves profile.png
@@ -389,19 +390,21 @@ await download("scout", "jpeg", { background: "#0891b2" });             // saves
 await download("scout", "gif", { state: "working", size: 256 });        // saves scout-working.gif
 
 const file = await picture("scout", "png", { size: 256 });              // a Blob, to upload or copy
+const html = embed("scout", { state: "working", size: 64 });            // self-contained <canvas> + <script>
 ```
 
 | Option | Default | Description |
 | --- | --- | --- |
 | `state` | `idle` | The state to draw. |
-| `size` | `512` | Height in pixels. The width is the height divided by 1.08. |
+| `size` | `512` (`64` for `embed`) | Height in pixels. The width is the height divided by 1.08. |
 | `background` | Clear | Any CSS colour. A JPEG can't be clear, so it is white unless you say. |
 | `name` | The bot's name and state | For `download`: the file's name, without its ending. |
 
+- **Code snippets (`embed`):** returns a self-contained `<canvas>` + `<script>` string with no external files or network requests. It scales for high-DPI screens, animates `idle` and `working` (respecting `prefers-reduced-motion`), and can be resized by changing `height` on the `<canvas>`. Works in browsers and Node.
 - **GIF edges:** each dot of a GIF is solid or clear, so a clear one has slightly rough edges, and the glow of `neon` is cut short. Give it a `background` to smooth them.
 - **Styles:** import `@diagonal-hq/bot-studio/styles` if your bots use them, as for avatars. The editor already does.
 - **Where downloads are blocked:** a sandboxed frame needs `allow-downloads`, and some apps with a web view inside ignore downloads. Use `picture` there and save the file your own way.
-- **On a server,** use [`svg`](#svg). The others need a browser's canvas.
+- **On a server,** use [`svg`](#svg) or `embed`. The raster formats need a browser's canvas.
 
 ### `distinct`
 
@@ -478,10 +481,10 @@ Import only what a page needs. Sizes are zipped, and each is on top of the first
 | Module | Size | Contents |
 | --- | --- | --- |
 | `@diagonal-hq/bot-studio` | 4.4 KB | `<bot-avatar>` and `draw` |
-| `@diagonal-hq/bot-studio/studio` | 6.7 KB | `<bot-studio>`, the editor. Brings `styles` with it |
+| `@diagonal-hq/bot-studio/studio` | 6.9 KB | `<bot-studio>`, the editor. Brings `styles` with it |
 | `@diagonal-hq/bot-studio/styles` | 2.3 KB | Pencil, pixel, neon and riso, beside gloss and flat |
-| `@diagonal-hq/bot-studio/svg` | 1.8 KB | `svg` |
-| `@diagonal-hq/bot-studio/export` | 1.7 KB | `download` and `picture`. Brings `svg` with it |
+| `@diagonal-hq/bot-studio/svg` | 4.2 KB | `svg` |
+| `@diagonal-hq/bot-studio/export` | 5.3 KB | `download`, `picture` and `embed`. Brings `svg` with it |
 | `@diagonal-hq/bot-studio/distinct` | 1.1 KB | `distinct` and `difference` |
 | `@diagonal-hq/bot-studio/tables` | 1.0 KB | Options, ranges and colours |
 

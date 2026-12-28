@@ -1,7 +1,12 @@
 /** A bot as a file: SVG, PNG, JPEG or an animated GIF. For browsers; on a server there is `svg`. */
 import { draw, POSES, read, type Bot, type Pose, type State } from "./core.js";
+import { embed } from "./embed.js";
 import { gif } from "./gif.js";
+import { png } from "./png.js";
 import { svg } from "./svg.js";
+
+export { embed };
+export type { EmbedOptions } from "./embed.js";
 
 export type Format = "svg" | "png" | "jpeg" | "gif";
 export interface Options {
@@ -32,7 +37,7 @@ export const picture = async (bot: Bot, format: Format = "png", { state = "idle"
     // As the browser writes it, so it is always a colour and nothing else.
     const colour = sheet()[1].fillStyle as string;
     const text = svg(bot, { state, size: height });
-    return new Blob([background ? text.replace("</defs>", (end) => `${end}<rect width="100%" height="100%" fill="${colour}"/>`) : text], { type: "image/svg+xml" });
+    return new Blob([background ? text.replace(/<\/defs>|(?=<g )/, (m) => `${m}<rect width="100%" height="100%" fill="${colour}"/>`) : text], { type: "image/svg+xml" });
   }
   if (format === "gif") {
     // As the avatars move: a step is 0.17 s, and a blink is one step in twenty.
@@ -45,9 +50,15 @@ export const picture = async (bot: Bot, format: Format = "png", { state = "idle"
     });
     return new Blob([gif(dots, width, height)], { type: "image/gif" });
   }
-  const [canvas, , paint] = sheet(frames[0]);
+  const [canvas, ctx, paint] = sheet(frames[0]);
   paint();
-  return new Promise((done, fail) => canvas.toBlob((file) => (file ? done(file) : fail(new Error(`${height} pixels is too big for this browser`))), `image/${format}`, 0.92));
+  if (format === "png" && typeof CompressionStream !== "undefined") {
+    try {
+      const data = ctx.getImageData(0, 0, canvas.width, height).data;
+      return new Blob([await png(data, canvas.width, height)], { type: "image/png" });
+    } catch {}
+  }
+  return new Promise((done, fail) => canvas.toBlob((file) => (file ? done(file) : fail(new Error(`${height} pixels is too big for this browser`))), `image/${format}`, 0.82));
 };
 
 /** Saves the bot to the person's downloads, as `scout-working.gif` unless `name` says otherwise. */

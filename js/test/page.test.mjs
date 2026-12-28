@@ -4,7 +4,8 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { chromium } from "playwright-core";
 
 const browser = await chromium.launch({ channel: "chrome" });
-const page = await browser.newPage({ viewport: { width: 940, height: 900 } });
+const context = await browser.newContext({ viewport: { width: 940, height: 900 }, permissions: ["clipboard-read", "clipboard-write"] });
+const page = await context.newPage();
 const errors = [];
 page.on("pageerror", (e) => errors.push(e.message));
 page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
@@ -225,9 +226,45 @@ for (const [format, start] of [["SVG", "<svg "], ["PNG", "\x89PNG"], ["JPEG", "\
   saved.push(file.suggestedFilename());
 }
 assert.deepEqual(saved, ["svg", "png", "jpg", "gif"].map((end) => `Zoë-co-working.${end}`));
+await button("Copy code").click();
+await studio.getByRole("status").filter({ hasText: /Copied code/ }).waitFor();
+const copied = await page.evaluate(() => navigator.clipboard.readText());
+assert.match(copied, /^<canvas [^>]*aria-label=".*working"><\/canvas><script>.*<\/script>$/s);
 await studio.evaluate((e) => e.removeAttribute("download"));
 assert.equal(await button("Download PNG").count(), 0);
-ok("the editor's downloads, by name, and gone without the attribute");
+assert.equal(await button("Copy code").count(), 0);
+ok("the editor's downloads and code copy, by name, and gone without the attribute");
+
+// Compact exported file sizes at default 512px, plus offline self-contained code embed rendering & animation.
+const compact = await page.evaluate(async () => {
+  const { picture, embed } = await import("/dist/export.js");
+  const sizes = {};
+  for (const fmt of ["svg", "png", "jpeg", "gif"]) sizes[fmt] = (await picture("scout", fmt)).size;
+  return { sizes, idle: embed("scout"), working: embed("scout", { state: "working", size: 64 }), bg: embed("scout", { state: "done", size: 64, background: "tomato" }) };
+});
+assert.ok(compact.sizes.svg < 10000, `svg ${compact.sizes.svg}`);
+assert.ok(compact.sizes.png < 30000, `png ${compact.sizes.png}`);
+assert.ok(compact.sizes.jpeg < 32000, `jpeg ${compact.sizes.jpeg}`);
+assert.ok(compact.sizes.gif < 25000, `gif ${compact.sizes.gif}`);
+await page.route("**/offline-embed", (r) =>
+  r.fulfill({ contentType: "text/html", body: `<!doctype html><link rel="icon" href="data:,">${compact.working}${compact.bg.replace('height="64"', 'height="128"')}` }),
+);
+await page.goto(new URL("/offline-embed", process.env.PAGE).href);
+const embedded = await page.evaluate(async () => {
+  const [a, b] = [...document.querySelectorAll("canvas")];
+  const seen = new Set();
+  for (let i = 0; i < 12; i++) {
+    seen.add(a.toDataURL());
+    await new Promise((r) => setTimeout(r, 90));
+  }
+  const corner = [...b.getContext("2d").getImageData(0, 0, 1, 1).data];
+  return { frames: seen.size, aHeight: a.style.height, bHeight: b.style.height, corner };
+});
+assert.ok(embedded.frames >= 2, `working embed animated (${embedded.frames} frames)`);
+assert.equal(embedded.aHeight, "64px");
+assert.equal(embedded.bHeight, "128px");
+assert.ok([255, 99, 71, 255].every((v, i) => Math.abs(v - embedded.corner[i]) < 4), `embed bg ${embedded.corner}`);
+ok("compact export sizes and self-contained offline code embeds");
 
 // A page that only shows bots: the other styles are a file of their own, and avatars take them up when they arrive.
 const alone = `<!doctype html><link rel="icon" href="data:,"><bot-avatar bot='{"seed":"scout","o":{"skin":"neon"}}' state="done" size="60"></bot-avatar><script type="module">import "/dist/index.js";</script>`;
