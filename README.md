@@ -34,6 +34,10 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 <bot-avatar bot="scout" state="working"></bot-avatar>
 ```
 
+<p align="center">
+  <img src="docs/demo.gif" alt="A demo of the editor: typing a name makes a robot, then its eyes are dragged apart and it gets a sprout, a new colour and other drawing styles, while the JSON to save updates below" width="720">
+</p>
+
 ## Features
 
 - **Small.** 4.4 KB zipped to show bots. A test fails if it ever passes 5 KB.

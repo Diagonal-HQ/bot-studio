@@ -12,6 +12,7 @@ npm test           # builds, then the Node and Chrome tests
 npm run build      # makes dist/
 npm run demo       # http://127.0.0.1:4177
 npm run pictures   # draws the README's pictures again
+npm run demo-gif   # records the README's demo again; needs ffmpeg
 ```
 
 `dist/` isn't in git. `npm install` builds it, and so does installing a branch straight from GitHub.
