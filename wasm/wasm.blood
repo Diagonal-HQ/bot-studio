@@ -1,0 +1,117 @@
+/// What JavaScript calls. Text goes in as UTF-8. An answer of any length waits in its handle: a call gives the
+/// answer's length, and `bot_take` copies it out.
+namespace botwasm
+
+pub struct Host { studio: bots.Studio, out: std.bytes.Bytes }
+
+priv fn text_of(bytes: [u8]) -> str { std.text.from_utf8_lossy(bytes) }
+priv fn recipe_of(bytes: [u8]) -> bots.Recipe {
+    let text = text_of(bytes)
+    bots.Recipe.parse(text) catch { bots.BadRecipe.NotJson | bots.BadRecipe.NoSeed => bots.Recipe.new(text) }
+}
+priv fn Host.say(mut h: Host, text: str) -> u32 {
+    h.out.clear()
+    h.out.push_str(text)
+    h.out.len().to_u32()
+}
+priv fn Host.say_ops(mut h: Host, ops: [f32]) -> u32 {
+    h.out.clear()
+    for x in ops { h.out.push_u32_le(std.f32.to_bits(x)) }
+    h.out.len().to_u32()
+}
+
+/// An editor on a saved recipe, or just somewhere for answers to wait.
+@export("bot_open")
+pub fn bot_open(recipe: [u8]) -> u64 {
+    std.hot.box_new(Host { studio: bots.Studio.open(recipe_of(recipe)), out: std.bytes.Bytes.new() })
+}
+@export("bot_close")
+pub fn bot_close(handle: u64) -> u32 { if std.hot.try_box_drop<Host>(handle) { 1 } else { 0 } }
+
+@export("bot_take")
+pub fn bot_take(handle: u64, mut into: [u8]) -> u32 {
+    std.hot.with_box<Host, u32>(handle) { h =>
+        let n = std.num.min(h.out.len(), into.len())
+        for i in 0..n { into[i] = h.out.view_of()[i] }
+        n.to_u32()
+    }
+}
+
+/// Drawing commands for a recipe in one state and frame, in a box `tall` units high; `px` is its height on screen.
+@export("bot_draw")
+pub fn bot_draw(handle: u64, recipe: [u8], state: u32, frame: u32, tall: f64, px: f64) -> u32 {
+    let r = recipe_of(recipe)
+    let p = bots.Pen.new()
+    bots.draw(mut p, r.design(), bots.pose_of(state.to_u64(), frame.to_u64()), r.seed, tall, px)
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say_ops(p.ops) }
+}
+/// Every frame of a state side by side, each its own box, for playing as a strip.
+@export("bot_strip")
+pub fn bot_strip(handle: u64, recipe: [u8], state: u32, tall: f64, px: f64, step: f64) -> u32 {
+    let r = recipe_of(recipe)
+    let p = bots.Pen.new()
+    bots.draw_strip(mut p, r.design(), state.to_u64(), r.seed, tall, px, step)
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say_ops(p.ops) }
+}
+@export("bot_svg")
+pub fn bot_svg(handle: u64, recipe: [u8], state: u32, frame: u32, px: f64, id: [u8]) -> u32 {
+    let r = recipe_of(recipe)
+    let svg = bots.svg_of(r.design(), bots.pose_of(state.to_u64(), frame.to_u64()), r.seed, px, text_of(id))
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say(svg) }
+}
+@export("bot_catalog")
+pub fn bot_catalog(handle: u64) -> u32 {
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say(bots.catalog_json()) }
+}
+/// The recipe tidied up: known values in range, the rest kept. 0 when it can't be read.
+@export("bot_tidy")
+pub fn bot_tidy(handle: u64, recipe: [u8]) -> u32 {
+    let r = bots.Recipe.parse(text_of(recipe)) catch { bots.BadRecipe.NotJson | bots.BadRecipe.NoSeed => return 0 }
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say(r.encode()) }
+}
+@export("bot_design")
+pub fn bot_design(handle: u64, recipe: [u8]) -> u32 {
+    let json = bots.design_json(recipe_of(recipe).design())
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say(json) }
+}
+/// `team` is one recipe a line; `keep` a recipe whose changes the new bot must have.
+@export("bot_distinct")
+pub fn bot_distinct(handle: u64, id: [u8], team: [u8], keep: [u8]) -> u32 {
+    let others: Vec<bots.Recipe> = []
+    for line in text_of(team).lines() { if !line.is_empty() { others.push(recipe_of(std.bytes.of_str(line))) } }
+    let kept = recipe_of(keep)
+    let found = bots.distinct(text_of(id), others, kept).encode()
+    std.hot.with_box_mut<Host, u32>(handle) { mut h => h.say(found) }
+}
+
+/// The editor: do one command, then its new state as JSON. 0 when the command made no sense.
+@export("bot_act")
+pub fn bot_act(handle: u64, command: [u8]) -> u32 {
+    let text = text_of(command)
+    std.hot.with_box_mut<Host, u32>(handle) { mut h =>
+        if text.is_empty() || h.studio.act(text) { let json = h.studio.json(); h.say(json) } else { 0 }
+    }
+}
+/// Dragging and sliding: the command, and only its recipe back, as this happens many times a second.
+@export("bot_move")
+pub fn bot_move(handle: u64, command: [u8]) -> u32 {
+    let text = text_of(command)
+    std.hot.with_box_mut<Host, u32>(handle) { mut h =>
+        if h.studio.act(text) { let json = h.studio.recipe.encode(); h.say(json) } else { 0 }
+    }
+}
+/// The live preview. The first number out is how long until the next (see `Studio.tick`); drawing commands follow.
+@export("bot_tick")
+pub fn bot_tick(handle: u64, t: f64, x: f64, y: f64, still: u32, tall: f64, px: f64) -> u32 {
+    std.hot.with_box_mut<Host, u32>(handle) { mut h =>
+        let p = bots.Pen.new()
+        p.ops.push(0.0)
+        let wait = h.studio.tick(mut p, bots.Moment { t, x, y, still: still != 0 }, tall, px)
+        p.ops[0] = wait.to_f32()
+        h.say_ops(p.ops)
+    }
+}
+
+/// The program's root, which keeps every export above in the module. It is never called.
+@export("bot_root")
+pub fn root(flag: u32) -> u32 { flag }

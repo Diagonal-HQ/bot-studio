@@ -1,0 +1,40 @@
+/// `svg NAME [state] [px]` writes one bot as SVG; `sheet` writes a page of them in every state and style.
+namespace botcli
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let a = std.os.args()
+        let done = try { run(a)?; true } catch { std.sys.IoError { .. } => false }
+        if done { 0 } else { 1 }
+    }
+}
+
+fn run(a: [str]) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    if a.len() < 2 && !(a.len() == 1 && a[0] == "sheet") {
+        std.sys.Stdio.write_out("usage: svg NAME [state] [px]\n       sheet\n")?
+        return
+    }
+    if a[0] == "sheet" {
+        std.sys.Stdio.write_out(sheet())?
+        return
+    }
+    let recipe = bots.Recipe.parse(a[1]) catch { bots.BadRecipe.NotJson | bots.BadRecipe.NoSeed => bots.Recipe.new(a[1]) }
+    let state = if a.len() > 2 { bots.state_index(a[2]) ?? 0 } else { 0 }
+    let px = if a.len() > 3 { std.num.parse_f64(a[3]) ?? 256.0 } else { 256.0 }
+    std.sys.Stdio.write_out(bots.svg_of(recipe.design(), bots.pose_of(state, 0), recipe.seed, px, "bot"))?
+}
+
+fn sheet() -> str {
+    let out = "<!doctype html><title>Bots</title><body style=\"background:#17171b;margin:20px\">"
+    for skin in 0..bots.option_count(bots.SKIN) {
+        out.push("<div>")
+        for state in 0..bots.STATES.len() {
+            let seed = "bot_${skin * 7 + state}"
+            let d = bots.design_of(seed)
+            d.p[bots.SKIN] = skin
+            out.push(bots.svg_of(d, bots.pose_of(state, 0), seed, 120.0, "b$skin-$state"))
+        }
+        out.push("</div>")
+    }
+    out
+}

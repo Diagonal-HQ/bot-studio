@@ -1,0 +1,105 @@
+namespace bots
+
+priv fn open_scout() -> Studio { Studio.open(Recipe.new("scout")) }
+
+test "undo and redo step through changes" {
+    let s = open_scout()
+    let first = s.recipe.encode()
+    assert s.act("pick top cap")
+    assert s.act("colour 3")
+    let last = s.recipe.encode()
+    assert s.act("undo") && s.act("undo")
+    assert s.recipe.encode() == first
+    assert !s.act("undo")
+    assert s.act("redo") && s.act("redo")
+    assert s.recipe.encode() == last
+    assert s.act("undo") && s.act("pick chest star")
+    assert !s.act("redo")
+}
+test "a whole slide is one step, and choosing the same thing is none" {
+    let s = open_scout()
+    for x in 31..45 { assert s.act("set headW $x") }
+    assert s.act("settle")
+    assert s.recipe.design().n[HEAD_W] == 44.0
+    assert s.act("undo")
+    assert !s.recipe.is_changed()
+    assert s.act("pick top cap") && s.act("pick top cap") && s.act("undo")
+    assert !s.act("undo")
+}
+test "a slide left unsettled is kept by whatever comes next" {
+    let s = open_scout()
+    assert s.act("set headW 44") && s.act("pick top cap") && s.act("undo")
+    assert s.recipe.encode() == "{\"v\":1,\"seed\":\"scout\",\"o\":{\"headW\":44}}"
+}
+test "nonsense changes nothing" {
+    let s = open_scout()
+    for bad in ["", "fly", "set", "set headW", "set headW wide", "set headW inf", "set nose 3", "pick top jetpack", "colour 99",
+        "colour -1", "use 9", "lock Nose", "state asleep", "open {bad", "shuffle", "drag 0.5 0.5", "grab 1", "undo", "redo"] {
+        assert !s.act(bad)
+    }
+    assert s.recipe == Recipe.new("scout")
+}
+test "dragging the eyes moves them, the head resizes it, and cancel puts it back" {
+    let s = open_scout()
+    let d = s.recipe.design()
+    let f = frame_of(d, false)
+    let eye_y = (74.0 - d.n[HEAD_H] + d.n[HEAD_H] * d.n[VISOR_Y] + (f.span - (f.bottom - f.top)) / 2.0 - f.top) / f.span
+    assert s.act("grab 0.6 $eye_y") && s.act("drag 0.65 $eye_y") && s.act("drop")
+    assert s.recipe.design().n[EYE_GAP] > d.n[EYE_GAP]
+    assert s.recipe.design().n[HEAD_W] == d.n[HEAD_W]
+    assert s.act("undo") && s.recipe == Recipe.new("scout")
+    let brow_y = eye_y - d.n[HEAD_H] * (d.n[VISOR_H] + 0.08) / f.span
+    assert s.act("grab 0.6 $brow_y") && s.act("drag 0.65 ${brow_y - 0.05}")
+    assert s.recipe.design().n[HEAD_W] > d.n[HEAD_W] && s.recipe.design().n[HEAD_H] > d.n[HEAD_H]
+    assert s.act("cancel") && s.recipe == Recipe.new("scout")
+}
+test "locks hold through shuffles and variations" {
+    let s = open_scout()
+    assert s.act("lock Colour") && s.act("lock Extras") && s.act("pick skin riso")
+    let d = s.recipe.design()
+    for i in 0..60 {
+        assert s.act(if i % 3 == 0 { "shuffle $i" } else { "use ${i % 9}" })
+        let n = s.recipe.design()
+        for k in [HUE, CHROMA, LIGHT, GLOW, TOP_SIZE, SIDE_SIZE] { assert n.n[k] == d.n[k] }
+        for k in [TOP, SIDE, CHEST, SKIN] { assert n.p[k] == d.p[k] }
+    }
+    assert s.recipe.design().n[HEAD_W] != d.n[HEAD_W] && s.recipe.seed == "scout"
+    assert s.act("reset") && s.recipe == Recipe.new("scout")
+}
+test "shuffles and variations never put parts through each other" {
+    let s = open_scout()
+    for i in 0..150 {
+        assert s.act(if i % 2 == 0 { "shuffle $i" } else { "use ${i % 9}" })
+        assert !clash(s.recipe.design())
+    }
+}
+test "what is shown is what gets used" {
+    let s = open_scout()
+    let shown = s.variation(4).encode()
+    assert s.json().contains(shown) && s.act("use 4")
+    assert s.recipe.encode() == shown
+}
+test "the preview settles, blinks, and rests when motion is off" {
+    let s = open_scout()
+    let t: f64 = 1000.0
+    let wait: f64 = 0.0
+    for _ in 0..200 {
+        let p = Pen.new()
+        wait = s.tick(mut p, Moment { t, x: 1.0, y: 0.0, still: false }, 280.0, 280.0)
+        if wait != 0.0 { break }
+        t += 16.0
+    }
+    assert wait > 100.0
+    let p = Pen.new()
+    assert s.tick(mut p, Moment { t, x: 0.0, y: 0.0, still: true }, 280.0, 280.0) == -1.0
+    assert s.act("state failed")
+    assert s.tick(mut p, Moment { t, x: 0.0, y: 0.0, still: true }, 280.0, 280.0) == -1.0
+}
+test "typing a name shows that bot, and undo brings back the one before" {
+    let s = open_scout()
+    assert s.act("pick top cap")
+    let mine = s.recipe.encode()
+    for typed in ["a", "at", "atlas", "atlas two"] { assert s.act("name $typed") }
+    assert s.act("settle") && s.recipe == Recipe.new("atlas two")
+    assert s.act("undo") && s.recipe.encode() == mine
+}

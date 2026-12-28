@@ -1,0 +1,159 @@
+/// The drawing commands as an SVG: for a server, an email, a README, or anywhere without a canvas.
+namespace bots
+
+/// A whole bot as an SVG document `px` tall. `id` keeps its gradients apart from other bots' in the same page.
+pub fn svg_of(d: Design, q: Pose, seed: str, px: f64, id: str) -> str {
+    let p = Pen.new()
+    draw(mut p, d, q, seed, BOX_H, px)
+    to_svg(p.ops, px, id)
+}
+
+struct Sheet { body: str, defs: str, id: str, made: u64 }
+
+pub fn to_svg(ops: [f32], px: f64, id: str) -> str {
+    let s = Sheet { body: "", defs: "", id: safe_id(id), made: 0 }
+    let shape = ""
+    let open: u64 = 0
+    let i: u64 = 0
+    while i < ops.len() {
+        let op = ops[i]
+        i += 1
+        if op == OP_VIEW {
+            s.body.push("<g transform=\"translate(${short(val(ops, i + 1))} ${short(val(ops, i + 2))}) scale(${fine(val(ops, i))})\">")
+            open += 1
+            i += 3
+        } else if op == OP_PATH {
+            let n = val(ops, i + 1).to_u64()
+            shape = "path d=\"${outline(ops[i + 2..i + 2 + n * 2], val(ops, i))}\""
+            i += 2 + n * 2
+        } else if op == OP_ELLIPSE {
+            let cx = short(val(ops, i))
+            let cy = short(val(ops, i + 1))
+            shape = "ellipse cx=\"$cx\" cy=\"$cy\" rx=\"${short(val(ops, i + 2))}\" ry=\"${short(val(ops, i + 3))}\""
+            let angle = val(ops, i + 4)
+            if angle != 0.0 { shape.push(" transform=\"rotate(${short(angle * 180.0 / std.f64.PI)} $cx $cy)\"") }
+            i += 5
+        } else if op == OP_DOTS {
+            let n = val(ops, i).to_u64()
+            let path = ""
+            for k in 0..n {
+                let r = val(ops, i + 3 + k * 3)
+                let w = short(r * 2.0)
+                path.push("M${short(val(ops, i + 1 + k * 3) - r)} ${short(val(ops, i + 2 + k * 3))}a${short(r)} ${short(r)} 0 1 0 $w 0a${short(r)} ${short(r)} 0 1 0 -$w 0")
+            }
+            shape = "path d=\"$path\""
+            i += 1 + n * 3
+        } else if op == OP_HATCH {
+            let n = val(ops, i).to_u64()
+            let path = ""
+            for k in 0..n { path.push("M${short(val(ops, i + 1 + k * 4))} ${short(val(ops, i + 2 + k * 4))}L${short(val(ops, i + 3 + k * 4))} ${short(val(ops, i + 4 + k * 4))}") }
+            shape = "path d=\"$path\""
+            i += 1 + n * 4
+        } else if op == OP_FILL {
+            s.body.push("<$shape${colour_of("fill", ink_at(ops, i))}/>")
+            i += 4
+        } else if op == OP_STROKE {
+            s.body.push("<$shape fill=\"none\" stroke-width=\"${short(val(ops, i))}\"${colour_of("stroke", ink_at(ops, i + 1))}/>")
+            i += 5
+        } else if op == OP_FILL_LINEAR {
+            let name = s.name_next()
+            let n = val(ops, i + 4).to_u64()
+            s.defs.push("<linearGradient id=\"$name\" gradientUnits=\"userSpaceOnUse\" x1=\"${short(val(ops, i))}\" y1=\"${short(val(ops, i + 1))}\" x2=\"${short(val(ops, i + 2))}\" y2=\"${short(val(ops, i + 3))}\">${stops_of(ops, i + 5, n)}</linearGradient>")
+            s.body.push("<$shape fill=\"url(#$name)\"/>")
+            i += 5 + n * 5
+        } else if op == OP_STROKE_LINEAR {
+            let name = s.name_next()
+            let n = val(ops, i + 5).to_u64()
+            s.defs.push("<linearGradient id=\"$name\" gradientUnits=\"userSpaceOnUse\" x1=\"${short(val(ops, i + 1))}\" y1=\"${short(val(ops, i + 2))}\" x2=\"${short(val(ops, i + 3))}\" y2=\"${short(val(ops, i + 4))}\">${stops_of(ops, i + 6, n)}</linearGradient>")
+            s.body.push("<$shape fill=\"none\" stroke-width=\"${short(val(ops, i))}\" stroke=\"url(#$name)\"/>")
+            i += 6 + n * 5
+        } else if op == OP_FILL_RADIAL {
+            let name = s.name_next()
+            let n = val(ops, i + 6).to_u64()
+            s.defs.push("<radialGradient id=\"$name\" gradientUnits=\"userSpaceOnUse\" fx=\"${short(val(ops, i))}\" fy=\"${short(val(ops, i + 1))}\" cx=\"${short(val(ops, i + 3))}\" cy=\"${short(val(ops, i + 4))}\" r=\"${short(val(ops, i + 5))}\">${stops_of(ops, i + 7, n)}</radialGradient>")
+            s.body.push("<$shape fill=\"url(#$name)\"/>")
+            i += 7 + n * 5
+        } else if op == OP_CLIP {
+            let name = s.name_next()
+            s.defs.push("<clipPath id=\"$name\"><$shape/></clipPath>")
+            s.body.push("<g clip-path=\"url(#$name)\">")
+        } else if op == OP_UNCLIP {
+            s.body.push("</g>")
+        } else {
+            let n = val(ops, i + 4).to_u64()
+            let path = ""
+            for k in 0..n {
+                let w = short(val(ops, i + 7 + k * 4))
+                path.push("M${short(val(ops, i + 5 + k * 4))} ${short(val(ops, i + 6 + k * 4))}h${w}v${short(val(ops, i + 8 + k * 4))}h-${w}z")
+            }
+            s.body.push("<path shape-rendering=\"crispEdges\" d=\"$path\"${colour_of("fill", ink_at(ops, i))}/>")
+            i += 5 + n * 4
+        }
+    }
+    for _ in 0..open { s.body.push("</g>") }
+    let wide = short(px * BOX_W / BOX_H)
+    "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 100 108\" width=\"$wide\" height=\"${short(px)}\" stroke-linecap=\"round\" stroke-linejoin=\"round\"><defs>${s.defs}</defs>${s.body}</svg>"
+}
+
+priv fn Sheet.name_next(mut s: Sheet) -> str {
+    s.made += 1
+    "${s.id}-${s.made}"
+}
+/// Letters, digits and dashes only, as the id goes into attributes.
+priv fn safe_id(id: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for b in std.bytes.of_str(id) {
+        if (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122) || b == 45 || b == 95 { out.push_byte(b) }
+    }
+    if out.len() == 0 { "bot" } else { out.to_str() ?? "bot" }
+}
+priv fn short(x: f64) -> str {
+    let out = ""
+    push_number(mut out, x, 100)
+    out
+}
+priv fn fine(x: f64) -> str {
+    let out = ""
+    push_number(mut out, x, 100000)
+    out
+}
+priv fn colour_of(what: str, i: Ink) -> str {
+    let out = " $what=\"${hex(i.c)}\""
+    if i.a < 1.0 { out.push(" $what-opacity=\"${short(i.a)}\"") }
+    out
+}
+priv fn hex(c: Rgb) -> str {
+    let b = std.bytes.Bytes.new()
+    b.push_str("#")
+    for v in [c.r, c.g, c.b] { b.push_hex(std.f64.round(v).to_u64(), 2, .Lower) }
+    b.to_str() ?? "#000000"
+}
+priv fn stops_of(ops: [f32], from: u64, n: u64) -> str {
+    let out = ""
+    for k in 0..n {
+        let at = from + k * 5
+        out.push("<stop offset=\"${short(val(ops, at))}\"${colour_of("stop", ink_at(ops, at + 1)).replace("stop=", "stop-color=")}/>")
+    }
+    out
+}
+/// An outline as path data. A smooth one passes through the middle of each edge, bending at the points.
+priv fn outline(xy: [f32], join: f64) -> str {
+    let n = xy.len() / 2
+    let out = ""
+    if join != 0.0 {
+        for k in 0..n { out.push("${if k == 0 { "M" } else { "L" }}${short(val(xy, k * 2))} ${short(val(xy, k * 2 + 1))}") }
+        if join == 2.0 { out.push("z") }
+        return out
+    }
+    out.push("M${halfway(xy, 0)}")
+    for k in 1..=n { out.push("Q${short(val(xy, k % n * 2))} ${short(val(xy, k % n * 2 + 1))} ${halfway(xy, k)}") }
+    out.push("z")
+    out
+}
+/// The middle of the edge that starts at point `k`.
+priv fn halfway(xy: [f32], k: u64) -> str {
+    let n = xy.len() / 2
+    let a = k % n
+    let b = (k + 1) % n
+    "${short((val(xy, a * 2) + val(xy, b * 2)) / 2.0)} ${short((val(xy, a * 2 + 1) + val(xy, b * 2 + 1)) / 2.0)}"
+}

@@ -1,0 +1,66 @@
+/// Telling bots apart: how alike two look when small, and picking a new bot that no teammate resembles.
+namespace bots
+
+const LOOK_W: u64 = 30
+const LOOK_H: u64 = 32
+/// Closer than this and two bots are hard to tell apart in a list: how near the two most alike of ten plain robot
+/// colours (orange and red) measured.
+pub const ALIKE: f64 = 0.073
+const TRIES: u64 = 8
+
+/// A bot seen small, as OKLab colours over a dark page and how much of each pixel it covers.
+pub struct Glimpse { lab: Vec<[f64; 3]>, cover: Vec<f64> }
+
+pub fn glimpse(d: Design) -> Glimpse {
+    let p = Pen.new()
+    let flat = d
+    flat.p[SKIN] = SKIN_FLAT
+    draw(mut p, flat, Pose {}, "", LOOK_H.to_f64(), 31.0)
+    let g = raster(p.ops, LOOK_W, LOOK_H)
+    let page = Rgb { r: 23.0, g: 23.0, b: 27.0 }
+    let lab: Vec<[f64; 3]> = []
+    for i in 0..g.rgb.len() { lab.push(oklab(mix(page, g.rgb[i], g.cover[i]))) }
+    Glimpse { lab, cover: g.cover.clone() }
+}
+/// The average colour difference over the pixels either bot covers.
+pub fn difference(a: Glimpse, b: Glimpse) -> f64 {
+    let sum: f64 = 0.0
+    let n: u64 = 0
+    for i in 0..a.lab.len() {
+        if a.cover[i] < 0.3 && b.cover[i] < 0.3 { continue }
+        let x = a.lab[i][0] - b.lab[i][0]
+        let y = a.lab[i][1] - b.lab[i][1]
+        let z = a.lab[i][2] - b.lab[i][2]
+        sum += std.f64.sqrt(x * x + y * y + z * z)
+        n += 1
+    }
+    if n == 0 { 0.0 } else { sum / n.to_f64() }
+}
+priv fn nearest_of(g: Glimpse, team: [Glimpse]) -> f64 {
+    let least = std.f64.MAX
+    for t in team { least = std.f64.min(least, difference(g, t)) }
+    least
+}
+
+/// What to save for a new bot called `id` so it doesn't look like one of `team`: as its name has it when that is
+/// already distinct, else the most distinct of a few mixes. `keep` holds what every bot must share, such as a product's
+/// own colour.
+pub fn distinct(id: str, team: [Recipe], keep: Recipe) -> Recipe {
+    let others: Vec<Glimpse> = []
+    for r in team { others.push(glimpse(r.design())) }
+    let best = keep.clone()
+    best.seed = id.clone()
+    let far: f64 = -1.0
+    for k in 0..TRIES {
+        let r = keep.clone()
+        r.seed = id.clone()
+        r.mix = if k == 0 { "" } else { "$k" }
+        let d = nearest_of(glimpse(r.design()), others)
+        if d > far {
+            far = d
+            best = move r
+        }
+        if far > ALIKE * 1.35 { break }
+    }
+    best
+}

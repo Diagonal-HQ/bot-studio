@@ -1,0 +1,4 @@
+Workspace {
+    members: ["bots", "wasm", "cli"]
+    toolchain: "0.0.25"
+}

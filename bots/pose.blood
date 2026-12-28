@@ -1,0 +1,84 @@
+/// How a bot stands in each state: small changes from rest, the same for every design.
+namespace bots
+
+pub const IDLE: u64 = 0
+pub const WORKING: u64 = 1
+pub const APPROVAL: u64 = 2
+pub const QUESTION: u64 = 3
+pub const DONE: u64 = 4
+pub const FAILED: u64 = 5
+pub const OFFLINE: u64 = 6
+pub const STATES: [str; 7] = ["idle", "working", "approval", "question", "done", "failed", "offline"]
+
+pub fn state_index(name: str) -> Option<u64> {
+    for i in 0..STATES.len() { if STATES[i] == name { return .Some(i) } }
+    .None
+}
+
+@derive(Copy, Eq)
+pub enum Face { Open, Happy, Cross, Shut }
+
+@derive(Copy, Eq)
+pub struct Pose {
+    pub bob: f64 = 0.0
+    pub squash: f64 = 0.0
+    pub tilt: f64 = 0.0
+    pub open: f64 = 1.0
+    pub wide: f64 = 1.0
+    pub brow: f64 = 0.0
+    pub gaze_x: f64 = 0.0
+    pub gaze_y: f64 = 0.0
+    pub arm_l: f64 = 0.0
+    pub arm_r: f64 = 0.0
+    pub dim: f64 = 0.0
+    pub face: Face = .Open
+}
+
+/// Idle blinks and working moves; the rest hold still.
+pub fn frame_count(state: u64) -> u64 {
+    match state { IDLE => 2, WORKING => 4, _ => 1 }
+}
+
+pub fn pose_of(state: u64, frame: u64) -> Pose {
+    match state {
+        IDLE => if frame % 2 == 1 { Pose { open: 0.12, wide: 1.15 } } else { Pose {} },
+        WORKING => match frame % 4 {
+            0 => Pose { bob: 2.0, squash: 0.05, arm_l: 0.35, arm_r: 0.35, gaze_y: 1.5 },
+            1 => Pose { bob: -1.0, arm_l: 0.4, arm_r: 1.1, tilt: -0.04, gaze_x: 1.5 },
+            2 => Pose { bob: 2.5, squash: 0.06, arm_l: 0.5, arm_r: 0.2, tilt: 0.05, gaze_x: -1.5, gaze_y: 1.5 },
+            _ => Pose { bob: -1.0, arm_l: 1.1, arm_r: 0.4, tilt: 0.02, gaze_x: -1.5 },
+        },
+        APPROVAL => Pose { open: 1.15, wide: 1.1, arm_r: 2.0, bob: -1.0 },
+        QUESTION => Pose { tilt: 0.14, brow: 1.0, arm_l: 0.9, gaze_y: -1.2 },
+        DONE => Pose { face: .Happy, bob: -1.5, arm_l: 1.5, arm_r: 1.5 },
+        FAILED => Pose { face: .Cross, tilt: -0.1, squash: 0.06, bob: 2.0, arm_l: -0.2, arm_r: -0.2 },
+        OFFLINE => Pose { face: .Shut, dim: 1.0, bob: 2.5, squash: 0.05 },
+        _ => Pose {},
+    }
+}
+
+priv fn ease(from: f64, to: f64, k: f64, mut moving: bool) -> f64 {
+    let x = from + (to - from) * k
+    if std.f64.abs(to - x) < 0.004 { return to }
+    moving = true
+    x
+}
+/// A step from one pose towards another. The answer's second part says whether it is still on its way.
+pub fn Pose.towards(a: Pose, b: Pose, k: f64) -> (Pose, bool) {
+    let m = false
+    let p = Pose {
+        bob: ease(a.bob, b.bob, k, mut m)
+        squash: ease(a.squash, b.squash, k, mut m)
+        tilt: ease(a.tilt, b.tilt, k, mut m)
+        open: ease(a.open, b.open, std.f64.min(1.0, k * 2.5), mut m)
+        wide: ease(a.wide, b.wide, k, mut m)
+        brow: ease(a.brow, b.brow, k, mut m)
+        gaze_x: ease(a.gaze_x, b.gaze_x, k, mut m)
+        gaze_y: ease(a.gaze_y, b.gaze_y, k, mut m)
+        arm_l: ease(a.arm_l, b.arm_l, k, mut m)
+        arm_r: ease(a.arm_r, b.arm_r, k, mut m)
+        dim: b.dim
+        face: b.face
+    }
+    (p, m)
+}

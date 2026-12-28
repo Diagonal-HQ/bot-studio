@@ -1,0 +1,132 @@
+/// What is saved: a name, and only what you changed. `{"v":1,"seed":"scout","o":{"hue":215,"top":"antenna"}}`
+namespace bots
+
+pub const VERSION: u64 = 1
+
+@derive(Eq)
+pub struct Kept { pub key: str, pub value: std.json.Value }
+
+@derive(Eq)
+pub struct Recipe {
+    /// Which generation of characters `seed` picks from.
+    pub v: u64
+    pub seed: str
+    /// Another roll of the same name's dice: what Shuffle changes, so a bot keeps its name. Usually empty.
+    pub mix: str
+    pub n: [Option<f64>; 21]
+    pub p: [Option<u64>; 6]
+    /// Changes this version doesn't know, kept as they were so an older app never loses a newer one's.
+    pub kept: Vec<Kept>
+}
+
+@derive(Copy, Eq, Show)
+pub enum BadRecipe { NotJson, NoSeed }
+
+pub fn Recipe.new(seed: str) -> Recipe {
+    Recipe { v: VERSION, seed: seed.clone(), mix: "", n: [Option<f64>.None; 21], p: [Option<u64>.None; 6], kept: [] }
+}
+
+/// Reads a saved recipe. Text that isn't an object is a name: `scout` is the bot called scout.
+pub fn Recipe.parse(text: str) -> Recipe fails { BadRecipe } {
+    if !text.trim().starts_with("{") { return Recipe.new(text) }
+    let root = std.json.Value.parse(text) catch { std.json.Bad { .. } => fail .NotJson }
+    let .Some(seed_value) = root.get_view("seed") else { fail .NoSeed }
+    let .Some(seed) = seed_value.as_str() else { fail .NoSeed }
+    let r = Recipe.new(seed)
+    if root.get_view("v") is .Some(v) { r.v = v.as_u64() ?? VERSION }
+    if root.get_view("mix") is .Some(m) { r.mix = (m.as_str() ?? "").clone() }
+    if root.get_view("o") is .Some(o) { r.read_changes(o) }
+    r
+}
+priv fn Recipe.read_changes(mut r: Recipe, o: std.json.Value) {
+    match o {
+        .Object { keys, values } => {
+            for i in 0..keys.len() {
+                let key = std.buf.get<str>(keys, i).clone()
+                let value = std.buf.get<std.json.Value>(values, i).clone()
+                if num_index(key) is .Some(k) {
+                    if value.as_f64() is .Some(x) {
+                        if std.f64.is_finite(x) { r.n[k] = .Some(round3(clamp_num(k, x))) }
+                    }
+                    continue
+                }
+                if pick_index(key) is .Some(k) {
+                    if value.as_str() is .Some(name) {
+                        if option_index(k, name) is .Some(i) { r.p[k] = .Some(i); continue }
+                    }
+                }
+                r.kept.push(Kept { key, value })
+            }
+        }
+        _ => {}
+    }
+}
+
+/// The text a recipe's bot is drawn from, before changes.
+pub fn Recipe.root(r: Recipe) -> str { if r.mix.is_empty() { r.seed.clone() } else { "${r.seed}/${r.mix}" } }
+
+pub fn Recipe.is_changed(r: Recipe) -> bool { !r.mix.is_empty() || r.has_own() }
+priv fn Recipe.has_own(r: Recipe) -> bool {
+    for x in r.n { if x.is_some() { return true } }
+    for x in r.p { if x.is_some() { return true } }
+    r.kept.len() > 0
+}
+
+pub fn Recipe.encode(r: Recipe) -> str {
+    let out = "{\"v\":${r.v},\"seed\":${std.json.encode<str>(r.seed)}"
+    if !r.mix.is_empty() { out.push(",\"mix\":${std.json.encode<str>(r.mix)}") }
+    if r.has_own() {
+        let first = true
+        out.push(",\"o\":{")
+        for i in 0..NUM_COUNT {
+            if r.n[i] is .Some(x) { member(mut out, mut first, NUMS[i].key, number(x)) }
+        }
+        for i in 0..PICK_COUNT {
+            if r.p[i] is .Some(x) { member(mut out, mut first, PICKS[i].key, "\"${option_name(i, x)}\"") }
+        }
+        for k in r.kept {
+            // An option from a newer version gives way once another is chosen here.
+            if pick_index(k.key) is .Some(i) { if r.p[i].is_some() { continue } }
+            member(mut out, mut first, k.key, k.value.encode())
+        }
+        out.push("}")
+    }
+    out.push("}")
+    out
+}
+priv fn member(mut out: str, mut first: bool, key: str, value: str) {
+    if !first { out.push(",") }
+    first = false
+    out.push(std.json.encode<str>(key))
+    out.push(":")
+    out.push(value)
+}
+/// A number to three decimals at most, without trailing zeros.
+pub fn number(x: f64) -> str {
+    let out = ""
+    push_number(mut out, x, 1000)
+    out
+}
+pub fn push_number(mut out: str, x: f64, scale: i64) {
+    let n = std.f64.round(x * scale.to_f64()).to_i64()
+    if n < 0 { out.push("-") }
+    let a = if n < 0 { -n } else { n }
+    std.text.push_i64(mut out, a / scale)
+    let rest = a % scale
+    if rest == 0 { return }
+    out.push(".")
+    let unit = scale / 10
+    while rest > 0 {
+        std.text.push_i64(mut out, rest / unit)
+        rest = rest % unit
+        unit = std.num.max(unit / 10, 1)
+    }
+}
+
+/// The design a recipe describes: its name's bot with your changes on top.
+pub fn Recipe.design(r: Recipe) -> Design {
+    let d = design_of(r.root())
+    for i in 0..NUM_COUNT { if r.n[i] is .Some(x) { d.n[i] = x } }
+    for i in 0..PICK_COUNT { if r.p[i] is .Some(x) { d.p[i] = x } }
+    d
+}

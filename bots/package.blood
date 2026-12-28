@@ -1,0 +1,7 @@
+/// `bots`: robots drawn from a name, a small recipe to customise them, and the editor's own logic.
+/// Pure: no host access, no FFI, no dependencies, so it runs the same natively and as WebAssembly.
+Package {
+    name: "bots"
+    version: "0.1.0"
+    caps: []
+}

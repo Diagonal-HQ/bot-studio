@@ -1,0 +1,212 @@
+/// Styles: each paints the same named parts its own way. A new one is a function here and a name in `SKINS`.
+namespace bots
+
+/// What a style knows beyond the parts: the colours, the size on screen, how thick outlines are, and the bot's name
+/// for anything that should wobble the same way every time.
+struct Look { pal: Palette, px: f64, ink: f64, seed: str }
+
+const GRAPHITE: Rgb = Rgb { r: 38.0, g: 34.0, b: 44.0 }
+const NAVY: Rgb = Rgb { r: 38.0, g: 48.0, b: 94.0 }
+const CREAM: Rgb = Rgb { r: 255.0, g: 246.0, b: 224.0 }
+
+priv fn paint(mut p: Pen, skin: u64, look: Look, list: [Part]) {
+    match skin {
+        SKIN_FLAT => gloss(mut p, look, list, false),
+        SKIN_PENCIL => pencil(mut p, look, list),
+        SKIN_NEON => neon(mut p, look, list),
+        SKIN_RISO => riso(mut p, look, list),
+        _ => gloss(mut p, look, list, true),
+    }
+}
+
+/// Draws the current part in one colour, whether it is a line or an area.
+priv fn plain(mut p: Pen, part: Part, i: Ink, extra: f64) {
+    if part.line > 0.0 {
+        p.stroke(part.line + extra, i)
+        return
+    }
+    p.fill(i)
+    if extra > 0.0 { p.stroke(extra, i) }
+}
+priv fn at(b: Box, x: f64, y: f64) -> Pt { Pt { x: b.x0 + b.w() * x, y: b.y0 + b.h() * y } }
+
+priv fn gloss(mut p: Pen, look: Look, list: [Part], shiny: bool) {
+    let pal = look.pal
+    let ink = look.ink
+    for part in list {
+        let b = bounds(part.pts)
+        p.part(part)
+        if part.role == .Glow {
+            if shiny && look.px >= 32.0 {
+                plain(mut p, part, pal.halo.fade(0.22), 5.0)
+                plain(mut p, part, pal.halo.fade(0.4), 2.4)
+            }
+            plain(mut p, part, solid(pal.glow), 0.0)
+            continue
+        }
+        if part.role == .Dark {
+            plain(mut p, part, solid(pal.ink), if part.line > 0.0 { ink * 1.2 } else { ink })
+            if part.line > 0.0 { p.stroke(part.line * 0.8, solid(pal.shade)) }
+            continue
+        }
+        if part.role != .Visor { p.stroke(ink * 2.0, solid(pal.ink)) }
+        if !shiny {
+            flat_part(mut p, look, part, b)
+            continue
+        }
+        let up = Pt { x: 0.0, y: b.y0 }
+        let down = Pt { x: 0.0, y: b.y1 }
+        match part.role {
+            .Visor => {
+                p.fill_linear(up, down, [Stop { at: 0.0, ink: solid(pal.visor_hi) }, Stop { at: 0.45, ink: solid(pal.visor) }, Stop { at: 1.0, ink: solid(pal.visor) }])
+                p.stroke(ink * 0.9, solid(pal.ink))
+            }
+            .Accent => p.fill_linear(up, down, [Stop { at: 0.0, ink: solid(pal.glow) }, Stop { at: 0.5, ink: solid(pal.accent) }, Stop { at: 1.0, ink: solid(pal.halo) }]),
+            _ => p.fill_linear(up, down, [Stop { at: 0.0, ink: solid(pal.hi) }, Stop { at: 0.32, ink: solid(pal.body) }, Stop { at: 0.72, ink: solid(pal.body) }, Stop { at: 1.0, ink: solid(pal.shade) }]),
+        }
+        if look.px < 24.0 { continue }
+        if part.role == .Shell { shell_light(mut p, look, part, b) }
+        if part.role == .Visor && look.px >= 32.0 {
+            p.clip()
+            p.ellipse(b.x0 + b.w() * 0.3, b.y0, b.w() * 0.5, b.h() * 0.34, -0.12)
+            p.fill(WHITE.fade(0.1))
+            p.unclip()
+        }
+    }
+}
+priv fn flat_part(mut p: Pen, look: Look, part: Part, b: Box) {
+    let pal = look.pal
+    let shaded = part.role == .Shell && look.px >= 32.0
+    match part.role {
+        .Shell => p.fill(if shaded { solid(mix(pal.body, pal.shade, 0.55)) } else { solid(pal.body) }),
+        .Visor => p.fill(solid(pal.visor)),
+        _ => p.fill(solid(pal.accent)),
+    }
+    if !shaded { return }
+    p.clip()
+    p.ellipse(b.x0 + b.w() * 0.42, b.y0 + b.h() * 0.4, b.w() * 0.6, b.h() * 0.58, 0.0)
+    p.fill(solid(pal.body))
+    p.unclip()
+}
+priv fn mix(a: Rgb, b: Rgb, t: f64) -> Rgb {
+    Rgb { r: std.f64.lerp(a.r, b.r, t), g: std.f64.lerp(a.g, b.g, t), b: std.f64.lerp(a.b, b.b, t) }
+}
+/// Inside a shell: shade along its lower left, warm light along its lower right, and the shine on top.
+priv fn shell_light(mut p: Pen, look: Look, part: Part, b: Box) {
+    let pal = look.pal
+    let w = b.w()
+    p.clip()
+    p.path(part.join, part.pts, 1.5, -2.5)
+    p.stroke(std.f64.min(7.0, w * 0.13), pal.deep.fade(0.35))
+    p.part(part)
+    p.stroke_linear(std.f64.min(6.0, w * 0.11), at(b, 0.55, 0.0), at(b, 1.0, 1.0), [Stop { at: 0.35, ink: pal.rim.fade(0.0) }, Stop { at: 1.0, ink: pal.rim.fade(0.85) }])
+    if part.name == "head" {
+        p.fill_radial(at(b, 0.33, 0.12), 1.0, at(b, 0.36, 0.2), w * 0.42, [Stop { at: 0.0, ink: WHITE.fade(0.6) }, Stop { at: 1.0, ink: WHITE.fade(0.0) }])
+        p.ellipse(b.x0 + w * 0.27, b.y0 + b.h() * 0.155, w * 0.095, b.h() * 0.05, -0.5)
+        p.fill(WHITE.fade(0.88))
+        p.ellipse(b.x0 + w * 0.145, b.y0 + b.h() * 0.29, w * 0.024, b.h() * 0.042, 0.45)
+        p.fill(WHITE.fade(0.88))
+    }
+    p.unclip()
+}
+
+priv fn pencil(mut p: Pen, look: Look, list: [Part]) {
+    let fine = look.px >= 32.0
+    let paper = Rgb { r: 251.0, g: 248.0, b: 240.0 }
+    for part in list {
+        p.part(part)
+        if part.role == .Glow {
+            plain(mut p, part, solid(paper), 0.0)
+            continue
+        }
+        if part.line > 0.0 {
+            plain(mut p, part, GRAPHITE.fade(0.9), 0.0)
+            continue
+        }
+        let b = bounds(part.pts)
+        let r = stream(look.seed, part.name)
+        let dark = part.role == .Visor || part.role == .Dark
+        p.fill(if dark { solid(Rgb { r: 59.0, g: 55.0, b: 66.0 }) } else { solid(paper) })
+        p.clip()
+        if !dark {
+            // The colour is laid on a little out of place, as a hurried crayon would.
+            p.path(part.join, part.pts, 1.2, 1.2)
+            p.fill((if part.role == .Accent { look.pal.accent } else { look.pal.body }).fade(0.42))
+        }
+        if fine && part.role != .Accent {
+            let lines: Vec<f64> = []
+            let x = if part.role == .Visor { 0.0 } else { b.w() * 0.62 }
+            while x < b.w() + b.h() {
+                for v in [b.x0 + x + r.next() - 0.5, b.y0, b.x0 + x - b.h() * 0.55 + (r.next() - 0.5) * 1.5, b.y1] { lines.push(v) }
+                x += 1.9 + r.next() * 0.9
+            }
+            p.hatch(lines)
+            p.stroke(0.55, if part.role == .Visor { WHITE.fade(0.16) } else { GRAPHITE.fade(0.32) })
+        }
+        p.unclip()
+        if !fine {
+            p.part(part)
+            p.stroke(3.4, GRAPHITE.fade(0.95))
+            continue
+        }
+        for _ in 0..3 {
+            let loose = part.pts.clone()
+            for t in mut loose { t = Pt { x: t.x + (r.next() - 0.5) * 0.55, y: t.y + (r.next() - 0.5) * 0.55 } }
+            p.path(part.join, loose, 0.0, 0.0)
+            p.stroke(0.9, GRAPHITE.fade(0.62))
+        }
+    }
+}
+
+priv fn neon(mut p: Pen, look: Look, list: [Part]) {
+    let pal = look.pal
+    for part in list {
+        p.part(part)
+        let c = match part.role { .Glow => pal.glow, .Accent => pal.accent, .Dark => pal.halo, _ => pal.body }
+        if part.line == 0.0 && part.role != .Glow { p.fill(Rgb { r: 14.0, g: 8.0, b: 26.0 }.fade(0.94)) }
+        let w: f64 = if part.role == .Visor { 1.0 } else if look.px < 32.0 { 3.2 } else { 1.8 }
+        let strength: f64 = if part.role == .Visor { 0.55 } else { 1.0 }
+        for ring in [[7.0f64, 0.1], [4.5, 0.16], [2.4, 0.35], [1.0, 1.0]] { p.stroke(w * ring[0], c.fade(ring[1] * strength)) }
+        if part.role != .Glow && part.role != .Visor { p.stroke(w * 0.4, WHITE.fade(0.75)) }
+        if part.role == .Glow && part.line == 0.0 { p.fill(pal.glow.fade(0.9)) }
+    }
+}
+
+priv fn riso(mut p: Pen, look: Look, list: [Part]) {
+    let off: f64 = if look.px >= 32.0 { 1.5 } else { 0.0 }
+    for part in list {
+        p.part(part)
+        if part.role == .Glow || part.line > 0.0 {
+            plain(mut p, part, solid(if part.role == .Glow { CREAM } else { NAVY }), 0.0)
+            continue
+        }
+        p.fill(solid(CREAM))
+        // Each colour is its own print, never quite lined up.
+        p.path(part.join, part.pts, off, off * 0.7)
+        p.fill(solid(match part.role { .Accent => look.pal.accent, .Shell => look.pal.body, _ => NAVY }))
+        if part.role == .Shell && look.px >= 48.0 { halftone(mut p, part, bounds(part.pts)) }
+        p.part(part)
+        p.stroke(if look.px < 32.0 { 3.6 } else { 1.7 }, solid(NAVY))
+    }
+}
+priv fn halftone(mut p: Pen, part: Part, b: Box) {
+    let dots: Vec<f64> = []
+    let y = b.y0
+    let odd = false
+    while y < b.y1 {
+        let x = b.x0 + (if odd { 1.35 } else { 0.0 })
+        while x < b.x1 {
+            let t = (x - b.x0) / b.w() * 0.55 + (y - b.y0) / b.h() * 0.75 - 0.62
+            if t > 0.0 { for v in [x, y, std.f64.min(1.5, t * 2.2)] { dots.push(v) } }
+            x += 2.7
+        }
+        y += 2.7
+        odd = !odd
+    }
+    if dots.len() == 0 { return }
+    p.part(part)
+    p.clip()
+    p.dots(dots)
+    p.fill(NAVY.fade(0.75))
+    p.unclip()
+}

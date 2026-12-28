@@ -1,0 +1,30 @@
+{
+  "name": "bot-studio",
+  "version": "0.1.0",
+  "description": "Little robots drawn from a name, and an editor to customise them. Written in Blood, runs anywhere as WebAssembly.",
+  "license": "MIT",
+  "type": "module",
+  "sideEffects": ["./dist/index.js"],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" },
+    "./engine": { "types": "./dist/engine.d.ts", "default": "./dist/engine.js" },
+    "./react": { "types": "./dist/react.d.ts" },
+    "./bots.wasm": "./dist/bots.wasm",
+    "./package.json": "./package.json"
+  },
+  "files": ["dist"],
+  "scripts": {
+    "check": "blood check --all-errors && blood lint && tsc -p js",
+    "test": "node js/build.mjs test",
+    "build": "node js/build.mjs",
+    "demo": "node js/build.mjs demo"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "esbuild": "^0.28.2",
+    "playwright-core": "^1.66.1",
+    "typescript": "^7.1.2"
+  }
+}

@@ -1,0 +1,294 @@
+/// A bot's design: numbers and chosen parts. The tables here are everything the editor and saved recipes know.
+namespace bots
+
+/// One adjustable number: its key in a recipe, its range, how far a default strays, and where the editor shows it.
+pub struct Num {
+    pub key: str
+    pub min: f64
+    pub max: f64
+    pub drift: f64
+    pub label: str
+    pub section: str
+    pub group: u64
+}
+
+pub const NUM_COUNT: u64 = 21
+pub const HEAD_W: u64 = 0
+pub const HEAD_H: u64 = 1
+pub const ROUND: u64 = 2
+pub const TAPER: u64 = 3
+pub const VISOR_W: u64 = 4
+pub const VISOR_H: u64 = 5
+pub const VISOR_Y: u64 = 6
+pub const EYE_W: u64 = 7
+pub const EYE_H: u64 = 8
+pub const EYE_GAP: u64 = 9
+pub const EYE_Y: u64 = 10
+pub const EYE_TILT: u64 = 11
+pub const BODY_W: u64 = 12
+pub const BODY_H: u64 = 13
+pub const ARMS: u64 = 14
+pub const TOP_SIZE: u64 = 15
+pub const SIDE_SIZE: u64 = 16
+pub const HUE: u64 = 17
+pub const CHROMA: u64 = 18
+pub const LIGHT: u64 = 19
+pub const GLOW: u64 = 20
+
+/// What the editor can lock, as tabs too.
+pub const GROUPS: [str; 5] = ["Shape", "Face", "Extras", "Colour", "Style"]
+pub const SHAPE: u64 = 0
+pub const FACE: u64 = 1
+pub const EXTRAS: u64 = 2
+pub const COLOUR: u64 = 3
+pub const STYLE: u64 = 4
+
+pub const NUMS: [Num; 21] = [
+    Num { key: "headW", min: 30.0, max: 45.0, drift: 1.6, label: "Head width", section: "Head", group: 0 },
+    Num { key: "headH", min: 24.0, max: 38.0, drift: 1.5, label: "Head height", section: "Head", group: 0 },
+    Num { key: "round", min: 2.0, max: 7.0, drift: 0.35, label: "Boxiness", section: "Head", group: 0 },
+    Num { key: "taper", min: -0.22, max: 0.22, drift: 0.03, label: "Taper", section: "Head", group: 0 },
+    Num { key: "visorW", min: 0.55, max: 0.92, drift: 0.03, label: "Visor width", section: "Visor", group: 1 },
+    Num { key: "visorH", min: 0.34, max: 0.8, drift: 0.03, label: "Visor height", section: "Visor", group: 1 },
+    Num { key: "visorY", min: -0.15, max: 0.3, drift: 0.03, label: "Visor position", section: "Visor", group: 1 },
+    Num { key: "eyeW", min: 2.6, max: 9.0, drift: 0.4, label: "Eye width", section: "Eyes", group: 1 },
+    Num { key: "eyeH", min: 2.6, max: 11.0, drift: 0.6, label: "Eye height", section: "Eyes", group: 1 },
+    Num { key: "eyeGap", min: 7.0, max: 19.0, drift: 0.9, label: "Eye spacing", section: "Eyes", group: 1 },
+    Num { key: "eyeY", min: -0.35, max: 0.35, drift: 0.05, label: "Eye position", section: "Eyes", group: 1 },
+    Num { key: "eyeTilt", min: -0.45, max: 0.45, drift: 0.05, label: "Eye tilt", section: "Eyes", group: 1 },
+    Num { key: "bodyW", min: 15.0, max: 30.0, drift: 1.3, label: "Body width", section: "Body", group: 0 },
+    Num { key: "bodyH", min: 12.0, max: 22.0, drift: 1.0, label: "Body height", section: "Body", group: 0 },
+    Num { key: "arms", min: 4.0, max: 9.0, drift: 0.5, label: "Arm size", section: "Body", group: 0 },
+    Num { key: "topSize", min: 0.6, max: 1.5, drift: 0.1, label: "Top size", section: "Size", group: 2 },
+    Num { key: "sideSize", min: 0.6, max: 1.5, drift: 0.1, label: "Side size", section: "Size", group: 2 },
+    Num { key: "hue", min: 0.0, max: 360.0, drift: 0.0, label: "Hue", section: "Fine tune", group: 3 },
+    Num { key: "chroma", min: 0.0, max: 0.24, drift: 0.0, label: "Strength", section: "Fine tune", group: 3 },
+    Num { key: "light", min: 0.5, max: 0.92, drift: 0.0, label: "Lightness", section: "Fine tune", group: 3 },
+    Num { key: "glow", min: 0.0, max: 360.0, drift: 0.0, label: "Eye glow", section: "Fine tune", group: 3 },
+]
+
+/// One part to choose, and its options in order. Add options at the end: recipes name them, but `V1` counts on order.
+pub struct Pick {
+    pub key: str
+    pub label: str
+    pub group: u64
+}
+pub const PICK_COUNT: u64 = 6
+pub const TOP: u64 = 0
+pub const SIDE: u64 = 1
+pub const EYES: u64 = 2
+pub const VISOR: u64 = 3
+pub const CHEST: u64 = 4
+pub const SKIN: u64 = 5
+pub const PICKS: [Pick; 6] = [
+    Pick { key: "top", label: "Top", group: 2 },
+    Pick { key: "side", label: "Sides", group: 2 },
+    Pick { key: "eyes", label: "Eyes", group: 1 },
+    Pick { key: "visor", label: "Visor", group: 1 },
+    Pick { key: "chest", label: "Chest", group: 2 },
+    Pick { key: "skin", label: "Drawn as", group: 4 },
+]
+const TOPS: [str; 8] = ["none", "antenna", "twin", "fin", "bolt", "sprout", "halo", "cap"]
+const SIDES: [str; 6] = ["none", "pods", "phones", "ears", "horns", "bolts"]
+const EYE_KINDS: [str; 6] = ["pill", "round", "square", "wide", "dot", "slant"]
+const VISORS: [str; 5] = ["band", "mask", "screen", "goggles", "bare"]
+const CHESTS: [str; 5] = ["light", "heart", "bars", "star", "none"]
+const SKINS: [str; 6] = ["gloss", "flat", "pencil", "pixel", "neon", "riso"]
+
+pub const TOP_ANTENNA: u64 = 1
+pub const TOP_TWIN: u64 = 2
+pub const TOP_FIN: u64 = 3
+pub const TOP_BOLT: u64 = 4
+pub const TOP_SPROUT: u64 = 5
+pub const TOP_HALO: u64 = 6
+pub const TOP_CAP: u64 = 7
+pub const SIDE_PODS: u64 = 1
+pub const SIDE_PHONES: u64 = 2
+pub const SIDE_EARS: u64 = 3
+pub const SIDE_HORNS: u64 = 4
+pub const SIDE_BOLTS: u64 = 5
+pub const EYES_ROUND: u64 = 1
+pub const EYES_SQUARE: u64 = 2
+pub const EYES_WIDE: u64 = 3
+pub const EYES_DOT: u64 = 4
+pub const EYES_SLANT: u64 = 5
+pub const VISOR_BAND: u64 = 0
+pub const VISOR_MASK: u64 = 1
+pub const VISOR_SCREEN: u64 = 2
+pub const VISOR_GOGGLES: u64 = 3
+pub const VISOR_BARE: u64 = 4
+pub const CHEST_LIGHT: u64 = 0
+pub const CHEST_HEART: u64 = 1
+pub const CHEST_BARS: u64 = 2
+pub const CHEST_STAR: u64 = 3
+pub const SKIN_GLOSS: u64 = 0
+pub const SKIN_FLAT: u64 = 1
+pub const SKIN_PENCIL: u64 = 2
+pub const SKIN_PIXEL: u64 = 3
+pub const SKIN_NEON: u64 = 4
+pub const SKIN_RISO: u64 = 5
+
+pub fn option_count(pick: u64) -> u64 {
+    match pick { TOP => 8, SIDE => 6, EYES => 6, VISOR => 5, CHEST => 5, _ => 6 }
+}
+pub fn option_name(pick: u64, i: u64) -> str {
+    match pick {
+        TOP => TOPS[i].clone(),
+        SIDE => SIDES[i].clone(),
+        EYES => EYE_KINDS[i].clone(),
+        VISOR => VISORS[i].clone(),
+        CHEST => CHESTS[i].clone(),
+        _ => SKINS[i].clone(),
+    }
+}
+pub fn option_index(pick: u64, name: str) -> Option<u64> {
+    for i in 0..option_count(pick) { if option_name(pick, i) == name { return .Some(i) } }
+    .None
+}
+pub fn num_index(key: str) -> Option<u64> {
+    for i in 0..NUM_COUNT { if NUMS[i].key == key { return .Some(i) } }
+    .None
+}
+pub fn pick_index(key: str) -> Option<u64> {
+    for i in 0..PICK_COUNT { if PICKS[i].key == key { return .Some(i) } }
+    .None
+}
+
+/// Everything needed to draw one bot.
+@derive(Copy, Eq)
+pub struct Design {
+    pub n: [f64; 21]
+    pub p: [u64; 6]
+}
+
+const BASE: Design = Design {
+    n: [40.0, 33.0, 2.6, 0.0, 0.76, 0.5, 0.1, 4.4, 6.8, 12.0, 0.0, 0.0, 22.0, 17.0, 6.0, 1.0, 1.0, 50.0, 0.17, 0.72, 215.0],
+    p: [0, 0, 0, 0, 0, 0],
+}
+
+/// Body colours far enough apart to name: hue, strength, lightness.
+pub const PALETTE: [[f64; 3]; 13] = [
+    [52.0, 0.17, 0.72], [25.0, 0.2, 0.63], [350.0, 0.18, 0.72], [315.0, 0.19, 0.62], [285.0, 0.17, 0.58],
+    [255.0, 0.16, 0.65], [215.0, 0.13, 0.75], [178.0, 0.13, 0.78], [145.0, 0.18, 0.72], [118.0, 0.19, 0.83],
+    [92.0, 0.17, 0.86], [80.0, 0.012, 0.9], [270.0, 0.03, 0.55],
+]
+const GLOWS: [f64; 6] = [215.0, 215.0, 215.0, 175.0, 95.0, 330.0]
+const CHEST_ODDS: [u64; 5] = [0, 0, 1, 2, 3]
+
+/// A hand-made character: its numbers, and the parts that suit it.
+pub struct Character {
+    pub name: str
+    pub design: Design
+    tops: Vec<u64>
+    sides: Vec<u64>
+    eyes: Vec<u64>
+    visors: Vec<u64>
+}
+
+priv fn shaped(changes: [(u64, f64)]) -> Design {
+    let d = BASE
+    for c in changes { d.n[c.0] = c.1 }
+    d
+}
+
+/// Version 1's characters. A name picks by position, so this list is frozen: adding one here would change about half
+/// of everyone's bots. New characters go in a new version (see `docs/VERSIONS.md`).
+pub const CHARACTERS_V1: u64 = 10
+pub fn character_v1(i: u64) -> Character {
+    match i {
+        0 => Character { name: "Classic", design: BASE, tops: [0, 1], sides: [0, 1], eyes: [0, 1], visors: [0] },
+        1 => Character {
+            name: "Telly"
+            design: shaped([(HEAD_W, 41.0), (HEAD_H, 29.0), (ROUND, 5.6), (VISOR_W, 0.8), (VISOR_H, 0.68), (VISOR_Y, 0.02), (EYE_H, 6.0), (BODY_W, 20.0)])
+            tops: [2, 1, 0], sides: [0, 5], eyes: [2, 0], visors: [2]
+        },
+        2 => Character {
+            name: "Egg"
+            design: shaped([(HEAD_W, 33.0), (HEAD_H, 36.0), (ROUND, 2.2), (TAPER, 0.13), (VISOR_W, 0.84), (VISOR_H, 0.42), (VISOR_Y, 0.12), (EYE_GAP, 10.0), (BODY_W, 19.0)])
+            tops: [5, 0], sides: [0, 1], eyes: [1, 4], visors: [0, 1]
+        },
+        3 => Character {
+            name: "Bell"
+            design: shaped([(HEAD_W, 38.0), (HEAD_H, 32.0), (ROUND, 2.8), (TAPER, 0.17), (VISOR_W, 0.72), (VISOR_H, 0.46), (VISOR_Y, 0.16), (BODY_W, 25.0)])
+            tops: [4, 6], sides: [0, 4], eyes: [3, 0], visors: [0]
+        },
+        4 => Character {
+            name: "Diver"
+            design: shaped([(HEAD_W, 37.0), (HEAD_H, 34.0), (ROUND, 2.1), (VISOR_W, 0.7), (VISOR_H, 0.7), (VISOR_Y, 0.06), (EYE_W, 4.8), (EYE_H, 5.2), (EYE_GAP, 10.0)])
+            tops: [7, 3], sides: [2, 5], eyes: [1, 4], visors: [1]
+        },
+        5 => Character {
+            name: "Cat"
+            design: shaped([(HEAD_W, 41.0), (HEAD_H, 29.0), (ROUND, 2.7), (TAPER, 0.05), (VISOR_W, 0.78), (VISOR_H, 0.52), (VISOR_Y, 0.12), (EYE_GAP, 13.0), (EYE_TILT, 0.12), (BODY_W, 19.0)])
+            tops: [0], sides: [3], eyes: [0, 5], visors: [0]
+        },
+        6 => Character {
+            name: "Tank"
+            design: shaped([(HEAD_W, 41.0), (HEAD_H, 26.0), (ROUND, 4.2), (TAPER, 0.1), (VISOR_W, 0.82), (VISOR_H, 0.42), (VISOR_Y, 0.05), (EYE_W, 6.4), (EYE_H, 4.0), (EYE_GAP, 14.0), (BODY_W, 29.0), (BODY_H, 16.0), (ARMS, 8.0)])
+            tops: [0, 4], sides: [5, 1], eyes: [3, 2], visors: [0]
+        },
+        7 => Character {
+            name: "Goggles"
+            design: shaped([(HEAD_W, 38.0), (HEAD_H, 32.0), (ROUND, 3.0), (TAPER, -0.08), (VISOR_W, 0.84), (VISOR_H, 0.5), (VISOR_Y, 0.02), (EYE_W, 4.4), (EYE_H, 5.2), (EYE_GAP, 15.0)])
+            tops: [3, 5], sides: [0, 2], eyes: [1, 4], visors: [3]
+        },
+        8 => Character {
+            name: "Tower"
+            design: shaped([(HEAD_W, 31.0), (HEAD_H, 34.0), (ROUND, 4.6), (VISOR_W, 0.8), (VISOR_H, 0.36), (VISOR_Y, -0.02), (EYE_GAP, 9.5), (EYE_H, 7.0), (BODY_W, 21.0)])
+            tops: [1, 7], sides: [5, 2], eyes: [0, 2], visors: [0, 2]
+        },
+        _ => Character {
+            name: "Peanut"
+            design: shaped([(HEAD_W, 36.0), (HEAD_H, 34.0), (ROUND, 2.3), (TAPER, -0.15), (VISOR_W, 0.8), (VISOR_H, 0.46), (VISOR_Y, 0.04), (EYE_W, 5.4), (EYE_H, 7.6), (EYE_GAP, 11.0)])
+            tops: [2, 0], sides: [0, 4], eyes: [1, 0], visors: [0]
+        },
+    }
+}
+
+pub fn round3(x: f64) -> f64 { std.f64.round(x * 1000.0) / 1000.0 }
+pub fn clamp_num(i: u64, x: f64) -> f64 { std.f64.clamp(x, NUMS[i].min, NUMS[i].max) }
+
+/// Parts that would sit on top of each other. Never put together for you; choose both yourself and you get both.
+pub fn clash(d: Design) -> bool {
+    let tall_side = d.p[SIDE] == SIDE_EARS || d.p[SIDE] == SIDE_HORNS
+    tall_side && !(d.p[TOP] == 0 || d.p[TOP] == TOP_ANTENNA || d.p[TOP] == TOP_FIN)
+}
+
+pub fn character_of(seed: str) -> str {
+    let r = stream(seed, "archetype")
+    character_v1(r.below(CHARACTERS_V1)).name.clone()
+}
+
+/// The bot a name gives (version 1): one character, parts that suit it, and a small drift on every number.
+pub fn design_of(seed: str) -> Design {
+    let which = stream(seed, "archetype")
+    let c = character_v1(which.below(CHARACTERS_V1))
+    let d = c.design
+    for i in 0..NUM_COUNT {
+        if NUMS[i].drift > 0.0 {
+            let r = stream(seed, NUMS[i].key)
+            d.n[i] = round3(clamp_num(i, d.n[i] + r.bell() * NUMS[i].drift))
+        }
+    }
+    d.p[TOP] = one_of(seed, "top", c.tops)
+    d.p[SIDE] = one_of(seed, "side", c.sides)
+    d.p[EYES] = one_of(seed, "eyes", c.eyes)
+    d.p[VISOR] = one_of(seed, "visor", c.visors)
+    d.p[CHEST] = one_of(seed, "chest", CHEST_ODDS)
+    if clash(d) { d.p[SIDE] = 0 }
+    let colour = stream(seed, "colour")
+    paint_with(mut d, colour.below(PALETTE.len()))
+    let glow = stream(seed, "glow")
+    d.n[GLOW] = GLOWS[glow.below(GLOWS.len())]
+    d
+}
+priv fn one_of(seed: str, name: str, list: [u64]) -> u64 {
+    let r = stream(seed, name)
+    list[r.below(list.len())]
+}
+/// Colours the body with one of `PALETTE`.
+pub fn paint_with(mut d: Design, i: u64) {
+    d.n[HUE] = PALETTE[i][0]
+    d.n[CHROMA] = PALETTE[i][1]
+    d.n[LIGHT] = PALETTE[i][2]
+}
