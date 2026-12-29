@@ -79,7 +79,7 @@ import "@diagonal-hq/bot-studio";
 Or from a CDN, with nothing to install or build:
 
 ```html
-<script type="module" src="https://cdn.jsdelivr.net/npm/@diagonal-hq/bot-studio@1.1.1/dist/index.js"></script>
+<script type="module" src="https://cdn.jsdelivr.net/npm/@diagonal-hq/bot-studio@1.2.0/dist/index.js"></script>
 ```
 
 ## Usage

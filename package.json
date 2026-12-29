@@ -1,6 +1,6 @@
 {
   "name": "@diagonal-hq/bot-studio",
-  "version": "1.1.1",
+  "version": "1.2.0",
   "description": "Little robots drawn from a name, in under 5 KB, and an editor to customise them. No images, no dependencies.",
   "keywords": [
     "avatar",
