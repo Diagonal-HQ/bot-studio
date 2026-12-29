@@ -50,7 +50,15 @@
     return { avatar, words };
   }
   const mine = add(studio.recipe, "working");
-  for (const [i, name] of ["atlas", "bot_2", "juniper", "bot_7", "marlow", "bot_11"].entries()) add({ v: 1, seed: name }, states[i % states.length]);
+  for (const [i, [name, o]] of [
+    ["atlas", { head: "triangle" }],
+    ["bot_2", { head: "star" }],
+    ["juniper", { head: "cloud", feet: false }],
+    ["bot_7", { head: "diamond" }],
+    ["marlow", { head: "hexagon" }],
+    ["bot_11", { body: false, arms: false, feet: false }],
+  ].entries())
+    add({ v: 1, seed: name, o }, states[i % states.length]);
   const show = (recipe) => {
     team[0] = recipe;
     mine.avatar.bot = recipe;

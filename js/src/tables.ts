@@ -36,6 +36,10 @@ export const PARTS = [
   ["chest", "Chest", 2, "light heart bars star none"],
   ["skin", "Drawn as", 4, "gloss flat pencil pixel neon riso"],
 ].map(([key, label, group, options]) => [key, label, group, (options as string).split(" ")] as [key: string, label: string, group: number, options: string[]]);
+/** Parts that can be turned off (`false` in `o`). */
+export const TOGGLES = ["body", "arms", "feet"] as const;
+/** Opt-in head shapes (`head` in `o`, omitted when `default`). */
+export const HEADS = ["default", "triangle", "inverted", "diamond", "pentagon", "hexagon", "arch", "star", "cloud"] as const;
 export { COLOURS };
 
 /** A number as a recipe keeps it: in its range, to three places. */
@@ -44,9 +48,15 @@ export const fit = (i: number, x: number) => {
   return Math.round(Math.min(max, Math.max(min, x)) * 1000) / 1000;
 };
 /** Every value a bot is made with, by key. */
-export const design = (bot: Bot): Record<string, string | number> => {
+export const design = (bot: Bot): Record<string, string | number | boolean> => {
   const [values] = shape(bot);
-  return Object.fromEntries([...NUMBERS.map(([key], i) => [key, fit(i, values[i]!)]), ...PARTS.map(([key, , , options], i) => [key, options[values[21 + i]!] || options[0]!])]);
+  const { o } = read(bot);
+  const out: Record<string, string | number | boolean> = Object.fromEntries([...NUMBERS.map(([key], i) => [key, fit(i, values[i]!)]), ...PARTS.map(([key, , , options], i) => [key, options[values[21 + i]!] || options[0]!])]);
+  if (o) {
+    for (const key of TOGGLES) if (o[key] === false) out[key] = false;
+    if ((HEADS as readonly string[]).includes(o.head as string) && o.head !== "default") out.head = o.head as string;
+  }
+  return out;
 };
 /** A recipe fit to save: numbers in range and short, empty things left out. Options and keys this version doesn't know
  *  are kept, so an older app never loses a newer one's. */
@@ -55,6 +65,8 @@ export const tidy = (bot: Bot): Recipe => {
   const out: Recipe = { v: v || 1, seed: typeof seed === "string" && seed ? seed : "bot" };
   if (mix) out.mix = `${mix}`;
   const kept = Object.entries(o || {}).flatMap(([key, value]) => {
+    if (key === "head") return (HEADS as readonly string[]).includes(value as string) && value !== "default" ? [[key, value]] : [];
+    if ((TOGGLES as readonly string[]).includes(key) && (value === false || key !== "arms")) return value === false ? [[key, false]] : [];
     const i = NUMBERS.findIndex((n) => n[0] === key);
     return i < 0 ? [[key, value]] : Number.isFinite(value) ? [[key, fit(i, value as number)]] : [];
   });

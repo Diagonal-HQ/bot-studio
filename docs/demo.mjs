@@ -81,6 +81,7 @@ const click = async (what, after = 500) => {
 };
 const tab = (name) => click(studio.getByRole("tab", { name }), 300);
 const option = (name) => studio.locator("label", { has: page.getByRole("radio", { name, exact: true }) });
+const toggle = (name) => studio.locator("label", { has: page.getByRole("checkbox", { name, exact: true }) });
 
 await place();
 await wait(700);
@@ -102,6 +103,10 @@ await page.mouse.down();
 await move(eye[0] + 9, eye[1] + 3, 500);
 await page.mouse.up();
 await wait(350);
+await tab("Shape");
+await click(option("triangle"), 400);
+await click(option("star"), 400);
+await click(toggle("feet"), 400);
 await tab("Extras");
 await click(option("sprout"));
 await tab("Colour");

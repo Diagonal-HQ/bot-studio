@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://www.npmjs.com/package/@diagonal-hq/bot-studio"><img alt="npm" src="https://img.shields.io/npm/v/@diagonal-hq/bot-studio?color=0891b2"></a>
-  <img alt="4.4 KB zipped" src="https://img.shields.io/badge/size-4.4_KB_zipped-0891b2">
+  <img alt="4.9 KB zipped" src="https://img.shields.io/badge/size-4.9_KB_zipped-0891b2">
   <img alt="No dependencies" src="https://img.shields.io/badge/dependencies-0-0891b2">
   <img alt="TypeScript types included" src="https://img.shields.io/badge/types-included-0891b2">
   <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/github/license/Diagonal-HQ/bot-studio?color=0891b2"></a>
@@ -42,12 +42,12 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 
 ## Features
 
-- **Small.** 4.4 KB zipped to show bots. A test fails if it ever passes 5 KB.
+- **Small.** 4.9 KB zipped to show bots. A test fails if it ever passes 5 KB.
 - **Drawn in code.** No images, no fonts, no network requests and no dependencies.
 - **Repeatable.** What a name gives is fixed for good within a recipe version.
 - **Customisable.** 36 parts in six groups, any colour, and 21 numbers to adjust.
 - **Expressive.** Seven states, from working to offline, so a bot can show what it is doing.
-- **An editor included.** Shuffle, variations, sliders, dragging, undo and redo, from the keyboard too.
+- **An editor included.** Shuffle, variations, head shapes, body/arms/feet toggles, sliders with number inputs, dragging, undo and redo, from the keyboard too.
 - **Downloads.** Save a bot as an SVG, PNG, JPEG or animated GIF, or copy it as a self-contained code snippet, all made in the browser.
 - **Works anywhere.** Standard web components for any framework, plus canvas and SVG, in browsers and Node.
 - **Accessible.** Avatars are named for screen readers and keep still for people who ask for less motion.
@@ -202,6 +202,12 @@ In HTML, put the JSON in single quotes:
 
 <!-- A colour, and the colour of the eyes -->
 <bot-avatar bot='{"v":1,"seed":"scout","o":{"hue":285,"chroma":0.17,"light":0.58,"glow":95}}'></bot-avatar>
+
+<!-- Turning off the body, arms or feet -->
+<bot-avatar bot='{"v":1,"seed":"scout","o":{"body":false,"arms":false,"feet":false}}'></bot-avatar>
+
+<!-- A head shape preset -->
+<bot-avatar bot='{"v":1,"seed":"scout","o":{"head":"triangle"}}'></bot-avatar>
 ```
 
 In JavaScript, give the object itself:
@@ -228,6 +234,14 @@ An apostrophe in the name ends a single-quoted attribute early. Write it as `&#3
 </p>
 
 `pencil`, `pixel`, `neon` and `riso` need `import "@diagonal-hq/bot-studio/styles"`. An option that doesn't exist is ignored, and the name decides.
+
+Set `body`, `arms` or `feet` to `false` to hide them. When `body` is `false`, any arms or feet left on attach to the head.
+
+Set `head` to `triangle`, `inverted`, `diamond`, `pentagon`, `hexagon`, `arch`, `star` or `cloud` for a preset head shape (refined by `headW`, `headH`, `round` and `taper`). Omit it or use `default` for the standard head.
+
+<p align="center">
+  <img src="docs/shapes.png" alt="One robot in each head shape: default, triangle, inverted, diamond, pentagon, hexagon, arch, star and cloud" width="700">
+</p>
 
 The ten base characters aren't an option. The name picks one, and the numbers below change its shape.
 
@@ -441,6 +455,8 @@ tidy({ seed: "scout", o: { headW: 99 } });                // {"v":1,"seed":"scou
 | Export | Description |
 | --- | --- |
 | `PARTS` | Each part's key, label, group and options: `top`, `side`, `eyes`, `visor`, `chest` and `skin` (the style). |
+| `TOGGLES` | The parts that can be turned off with `false`: `body`, `arms` and `feet`. |
+| `HEADS` | The head shape presets (`head` in `o`): `default`, `triangle`, `inverted`, `diamond`, `pentagon`, `hexagon`, `arch`, `star` and `cloud`. |
 | `NUMBERS` | Each number's key, label, least, most, heading and group. |
 | `COLOURS` | The 13 body colours, as hue, chroma and light. |
 | `GROUPS` | The names of the groups, which the others give by position. |
@@ -482,13 +498,13 @@ Import only what a page needs. Sizes are zipped, and each is on top of the first
 
 | Module | Size | Contents |
 | --- | --- | --- |
-| `@diagonal-hq/bot-studio` | 4.4 KB | `<bot-avatar>` and `draw` |
-| `@diagonal-hq/bot-studio/studio` | 6.9 KB | `<bot-studio>`, the editor. Brings `styles` with it |
+| `@diagonal-hq/bot-studio` | 4.9 KB | `<bot-avatar>` and `draw` |
+| `@diagonal-hq/bot-studio/studio` | 7.2 KB | `<bot-studio>`, the editor. Brings `styles` with it |
 | `@diagonal-hq/bot-studio/styles` | 2.3 KB | Pencil, pixel, neon and riso, beside gloss and flat |
 | `@diagonal-hq/bot-studio/svg` | 4.2 KB | `svg` |
 | `@diagonal-hq/bot-studio/export` | 5.3 KB | `download`, `picture` and `embed`. Brings `svg` with it |
 | `@diagonal-hq/bot-studio/distinct` | 1.1 KB | `distinct` and `difference` |
-| `@diagonal-hq/bot-studio/tables` | 1.0 KB | Options, ranges and colours |
+| `@diagonal-hq/bot-studio/tables` | 1.2 KB | Options, ranges and colours |
 
 ## Compatibility
 

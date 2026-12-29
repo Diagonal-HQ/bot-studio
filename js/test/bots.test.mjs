@@ -7,7 +7,7 @@ import { POSES, shape } from "../../dist/index.js";
 import { ALIKE, difference, distinct } from "../../dist/distinct.js";
 import { embed } from "../../dist/export.js";
 import { svg } from "../../dist/svg.js";
-import { COLOURS, design, NUMBERS, PARTS, tidy } from "../../dist/tables.js";
+import { COLOURS, design, HEADS, NUMBERS, PARTS, tidy, TOGGLES } from "../../dist/tables.js";
 import "../../dist/styles.js";
 import "../../dist/studio.js";
 
@@ -65,6 +65,36 @@ assert.deepEqual(tidy({ v: 1, seed: "Zoë 🤖\n", o: { hue: 12.34567, headW: 99
 assert.deepEqual(tidy('{"v":1,"seed":"json","mix":"k3","o":{}}'), { v: 1, seed: "json", mix: "k3" });
 assert.deepEqual(tidy({}), { v: 1, seed: "bot" });
 assert.equal(design({ v: 1, seed: "scout", o: { skin: "neon" } }).skin, "neon");
+assert.deepEqual(tidy({ v: 1, seed: "scout", o: { body: false, arms: false, feet: false } }), { v: 1, seed: "scout", o: { body: false, arms: false, feet: false } });
+assert.deepEqual(tidy({ v: 1, seed: "scout", o: { body: true, arms: true, feet: true } }), { v: 1, seed: "scout" });
+const full = shape("scout")[1].length;
+assert.equal(shape({ v: 1, seed: "scout", o: { body: false, arms: false, feet: false } })[1].length, shape("scout", [], true)[1].length);
+for (const key of TOGGLES) {
+  const bot = { v: 1, seed: "scout", o: { [key]: false } };
+  assert.equal(design(bot)[key], false, key);
+  assert.ok(shape(bot)[1].length < full, `${key} off draws fewer parts`);
+  for (const poses of Object.values(POSES)) for (const pose of poses) for (const [, , p] of shape(bot, pose)[1]) assert.ok(p.every(Number.isFinite));
+}
+for (const body of [true, false])
+  for (const arms of [true, false])
+    for (const feet of [true, false]) {
+      const o = { ...(body ? {} : { body: false }), ...(arms ? {} : { arms: false }), ...(feet ? {} : { feet: false }) };
+      assert.match(svg({ v: 1, seed: "scout", o }), /^<svg .*<\/svg>$/s);
+    }
+ok("turning off body, arms and feet");
+
+assert.deepEqual(tidy({ v: 1, seed: "scout", o: { head: "default" } }), { v: 1, seed: "scout" });
+assert.deepEqual(tidy({ v: 1, seed: "scout", o: { head: "nope" } }), { v: 1, seed: "scout" });
+const baseHead = JSON.stringify(shape("scout")[1]);
+for (const head of HEADS) {
+  const bot = { v: 1, seed: "scout", o: { head } };
+  assert.equal(design(bot).head, head === "default" ? undefined : head, head);
+  const [, pts] = shape(bot);
+  if (head !== "default") assert.notEqual(JSON.stringify(pts), baseHead, head);
+  for (const [, , p] of pts) assert.ok(p.every(Number.isFinite), head);
+  assert.match(svg(bot), /^<svg .*<\/svg>$/s, head);
+}
+ok("head shape presets");
 
 for (const skin of parts.skin)
   for (const size of [18, 64]) {

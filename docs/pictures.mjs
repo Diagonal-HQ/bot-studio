@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright-core";
-import { PARTS } from "../dist/tables.js";
+import { HEADS, PARTS } from "../dist/tables.js";
 
 const dist = (name) => readFileSync(new URL(`../dist/${name}.js`, import.meta.url), "utf8");
 const bot = (recipe, state, size, label = "") =>
@@ -13,20 +13,21 @@ const colour = (hue, chroma, light) => ({ hue, chroma, light });
 
 const pictures = {
   hero: [
-    [recipe("juniper", { ...colour(145, 0.18, 0.72), top: "sprout", side: "none", eyes: "round", visor: "band" }), "idle", 96],
-    [recipe("marlow", { ...colour(25, 0.2, 0.63), top: "cap", side: "phones", eyes: "pill", visor: "band" }), "question", 112],
-    [recipe("atlas", { ...colour(92, 0.17, 0.86), top: "antenna", side: "pods", eyes: "wide", visor: "mask" }), "approval", 128],
+    [recipe("juniper", { ...colour(145, 0.18, 0.72), top: "sprout", side: "none", eyes: "round", visor: "band", head: "cloud" }), "idle", 96],
+    [recipe("marlow", { ...colour(25, 0.2, 0.63), top: "cap", side: "phones", eyes: "pill", visor: "band", head: "triangle" }), "question", 112],
+    [recipe("atlas", { ...colour(92, 0.17, 0.86), top: "antenna", side: "pods", eyes: "wide", visor: "mask", head: "diamond" }), "approval", 128],
     [recipe("scout"), "done", 152],
-    [recipe("mika", { ...colour(315, 0.19, 0.62), top: "none", side: "ears", eyes: "slant", visor: "band" }), "idle", 128],
-    [recipe("otto", { ...colour(52, 0.17, 0.72), top: "fin", side: "none", eyes: "dot", visor: "goggles" }), "idle", 112],
-    [recipe("wren", { ...colour(255, 0.16, 0.65), top: "halo", side: "none", eyes: "pill", visor: "screen" }), "idle", 96],
+    [recipe("mika", { ...colour(315, 0.19, 0.62), top: "none", side: "ears", eyes: "slant", visor: "band", head: "star" }), "idle", 128],
+    [recipe("otto", { ...colour(52, 0.17, 0.72), top: "fin", side: "none", eyes: "dot", visor: "goggles", head: "hexagon" }), "idle", 112],
+    [recipe("wren", { ...colour(255, 0.16, 0.65), top: "halo", side: "none", eyes: "pill", visor: "screen", body: false, arms: false, feet: false }), "idle", 96],
   ],
   states: ["idle", "working", "approval", "question", "done", "failed", "offline"].map((state) => [recipe("scout"), state, 88, state]),
   styles: PARTS.at(-1)[3].map((skin) => [recipe("scout", { skin }), "idle", 88, skin]),
+  shapes: HEADS.map((head) => [recipe("scout", head === "default" ? {} : { head }), "idle", 80, head]),
 };
 
 const browser = await chromium.launch({ channel: "chrome" });
-const page = await browser.newPage({ deviceScaleFactor: 2 });
+const page = await browser.newPage({ deviceScaleFactor: 2, reducedMotion: "reduce" });
 await page.setContent(`<style>
   body { margin: 0; }
   #row { display: inline-flex; align-items: flex-end; gap: 22px; padding: 4px; font: 13px system-ui, sans-serif; color: #7d8590; }

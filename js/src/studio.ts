@@ -5,7 +5,7 @@ import { draw, POSES, type Bot, type Pose, type Recipe, type State } from "./cor
 import "./styles.js";
 import type { Format } from "./export.js";
 import css from "./studio.css";
-import { COLOURS, design, fit, GROUPS, NUMBERS, PARTS, tidy } from "./tables.js";
+import { COLOURS, design, fit, GROUPS, HEADS, NUMBERS, PARTS, tidy, TOGGLES } from "./tables.js";
 
 const Base = (globalThis.HTMLElement ?? class {}) as typeof HTMLElement;
 const STAGE = 280;
@@ -143,12 +143,16 @@ export class BotStudio extends Base {
     this.#future = [];
     this.#show(next, true);
   }
-  /** A movement that ends with `settle`. */
-  #move(next: Recipe) {
+  /** A movement that ends with `settle`, or on its own after a pause. */
+  #move(next: Recipe, later = false) {
     this.#before ||= this.#recipe;
     this.#recipe = tidy(next);
     this.#preview();
     this.#emit("input");
+    if (later) {
+      clearTimeout(this.#late);
+      this.#late = window.setTimeout(() => this.#settle(), 600);
+    }
   }
   #settle(keep = true) {
     const [from, to] = [this.#before, this.#recipe!];
@@ -173,6 +177,7 @@ export class BotStudio extends Base {
     const now = design(this.#recipe!);
     const o = { ...this.#recipe!.o };
     for (const [key, , , , , group] of NUMBERS) this.#locks.has(group) ? (o[key] = now[key]) : delete o[key];
+    if (!this.#locks.has(0)) for (const key of [...TOGGLES, "head"]) delete o[key];
     for (const [key, , group] of PARTS) if (group !== STYLE) this.#locks.has(group) ? (o[key] = now[key]) : delete o[key];
     const { v, seed } = this.#recipe!;
     this.#commit({ v, seed, mix: crypto.getRandomValues(new Uint32Array(1))[0]!.toString(36), o });
@@ -184,7 +189,7 @@ export class BotStudio extends Base {
     this.#variations = SIZES.concat(SIZES, 0).map(() => {
       const changes: Record<string, unknown> = {};
       NUMBERS.forEach(([key, , min, max, , group], i) => {
-        if (group !== COLOUR && !this.#locks.has(group) && chance(0.6)) changes[key] = fit(i, (now[key] as number) + (Math.random() - 0.5) * (max - min) * 0.42);
+        if (group !== COLOUR && !this.#locks.has(group) && typeof now[key] === "number" && (o.body !== false || !key.startsWith("body")) && chance(0.6)) changes[key] = fit(i, (now[key] as number) + (Math.random() - 0.5) * (max - min) * 0.42);
       });
       for (const [key, , group, options] of PARTS) if (group !== STYLE && !this.#locks.has(group) && chance(0.35)) changes[key] = options[any(options.length)];
       if (!this.#locks.has(COLOUR) && chance(0.45)) Object.assign(changes, painted(COLOURS[any(COLOURS.length)]!));
@@ -194,7 +199,7 @@ export class BotStudio extends Base {
   }
   #key(e: KeyboardEvent) {
     if (!(e.metaKey || e.ctrlKey) || e.altKey || e.key.toLowerCase() !== "z") return;
-    if ((e.target as HTMLElement).matches("[type=text]")) return;
+    if ((e.target as HTMLElement).matches("[type=text],[type=number]")) return;
     e.preventDefault();
     e.stopPropagation();
     if (e.shiftKey) this.redo();
@@ -287,12 +292,7 @@ export class BotStudio extends Base {
     const out: Node[] = [];
     if (this.hasAttribute("named")) {
       const field = el("input", { className: "name", type: "text", spellcheck: false, autocomplete: "off", maxLength: 200 });
-      field.oninput = () => {
-        // A new name is a new bot.
-        this.#move({ v: this.#recipe!.v, seed: field.value });
-        clearTimeout(this.#late);
-        this.#late = window.setTimeout(() => this.#settle(), 600);
-      };
+      field.oninput = () => this.#move({ v: this.#recipe!.v, seed: field.value }, true);
       field.onchange = () => this.#settle();
       this.#refresh.push(() => {
         if (this.#root.activeElement !== field) field.value = this.#recipe!.seed;
@@ -424,6 +424,12 @@ export class BotStudio extends Base {
     this.#refresh.push(() => (input.checked = on()));
     return el("label", { className, title: label }, input, ...inside);
   }
+  #toggle(label: string, on: () => boolean, flip: (checked: boolean) => void, list = this.#refresh) {
+    const box = el("input", { type: "checkbox", className: "sr" });
+    box.onchange = () => flip(box.checked);
+    list.push(() => (box.checked = on()));
+    return el("label", { className: "chip" }, box, label);
+  }
   #looks(panel: HTMLElement) {
     const again = () => {
       this.#vary();
@@ -431,16 +437,12 @@ export class BotStudio extends Base {
     };
     const cells = Array.from({ length: 9 }, () => el("canvas"));
     const tiles = cells.map((canvas, i) => el("button", { className: "tile", ariaLabel: `Variation ${i + 1}`, onclick: () => this.#commit(this.#variations[i]!) }, canvas));
-    const locks = GROUPS.slice(0, STYLE).map((name, i) => {
-      const box = el("input", { type: "checkbox", className: "sr" });
-      box.onchange = () => {
-        if (box.checked) this.#locks.add(i);
-        else this.#locks.delete(i);
+    const locks = GROUPS.slice(0, STYLE).map((name, i) =>
+      this.#toggle(name, () => this.#locks.has(i), (on) => {
+        on ? this.#locks.add(i) : this.#locks.delete(i);
         again();
-      };
-      this.#refresh.push(() => (box.checked = this.#locks.has(i)));
-      return el("label", { className: "chip" }, box, name);
-    });
+      }),
+    );
     panel.append(section("Variations of this bot", el("div", { className: "tiles three" }, ...tiles), el("div", { className: "bar" }, el("button", { className: "btn", onclick: again }, "More variations"))), choices("Keep when shuffling", "chips", locks));
     return [() => cells.forEach((c, i) => this.#paint(c, this.#variations[i]!, 76))];
   }
@@ -458,38 +460,73 @@ export class BotStudio extends Base {
     const sliders = (title: string) =>
       NUMBERS.flatMap(([key, label, min, max, heading, own]) => {
         if (own !== group || heading !== title) return [];
-        const said = el("output");
-        const turn = max === 360;
+        const top = max === 360 ? 360 : 100;
         const input = el("input", { type: "range", min, max, step: (max - min) / 200, ariaLabel: label });
-        const say = () => {
-          said.textContent = turn ? `${Math.round(+input.value)}°` : `${Math.round(((+input.value - min) / (max - min)) * 100)}`;
-          input.ariaValueText = said.textContent;
+        const num = el("input", { type: "number", className: "num", min: 0, max: top, ariaLabel: `${label} value` });
+        const say = (sync = true) => {
+          const n = Math.round(((+input.value - min) / (max - min)) * top);
+          input.ariaValueText = max === 360 ? `${n}°` : `${n}`;
+          if (sync) num.value = `${n}`;
         };
         input.oninput = () => {
           say();
           this.#move(this.#with({ [key]: +input.value }));
         };
         input.onchange = () => this.#settle();
-        updates.push(() => {
-          input.value = `${now(key)}`;
+        num.oninput = () => {
+          clearTimeout(this.#late);
+          const n = num.valueAsNumber;
+          if (!Number.isFinite(n)) return;
+          input.value = `${min + (Math.min(top, Math.max(0, n)) / top) * (max - min)}`;
+          say(false);
+          this.#move(this.#with({ [key]: +input.value }), true);
+        };
+        num.onchange = num.onblur = () => {
+          this.#settle(Number.isFinite(num.valueAsNumber));
           say();
+        };
+        num.onkeydown = (e) => e.key === "Enter" && num.blur();
+        updates.push(() => {
+          const v = now(key);
+          if (v !== false) input.value = `${v}`;
+          input.disabled = num.disabled = v === false || (key.startsWith("body") && this.#recipe!.o?.body === false);
+          say(this.#root.activeElement !== num);
         });
-        return el("label", { className: "row" }, el("span", {}, label), input, said);
+        return el("div", { className: "row" }, el("span", {}, label), input, num);
       });
     const left = new Set<string>(NUMBERS.filter((n) => n[5] === group).map((n) => n[4]));
-    for (const [key, label, own, options] of PARTS) {
+    for (const [key, label, own, options] of [...PARTS, ["head", "Head", 0, HEADS] as const]) {
       if (own !== group) continue;
       const tiles = options.map((option) => {
         const canvas = el("canvas");
         updates.push(() => this.#paint(canvas, this.#with({ [key]: option }), group === STYLE ? 76 : 54));
-        return this.#choice(key, option, () => this.#commit(this.#with({ [key]: option })), () => now(key) === option, "tile", canvas, el("span", {}, option));
+        return this.#choice(key, option, () => this.#commit(this.#with({ [key]: option })), () => (now(key) || "default") === option, "tile", canvas, el("span", {}, option));
       });
       const field = choices(label, "tiles", tiles);
       // The eyes' own sliders go under the choice of eyes, and so on.
       if (left.delete(label)) field.append(el("div", { className: "rows" }, ...sliders(label)));
       panel.append(field);
     }
-    for (const title of left) panel.append(section(title, ...sliders(title)));
+    for (const title of left) {
+      const rows = sliders(title);
+      if (group || title !== "Body") {
+        panel.append(section(title, ...rows));
+        continue;
+      }
+      const chips = TOGGLES.map((key) =>
+        this.#toggle(
+          key,
+          () => this.#recipe!.o?.[key] !== false,
+          (on) => {
+            const o = { ...this.#recipe!.o };
+            on ? delete o[key] : (o[key] = false);
+            this.#commit({ ...this.#recipe!, o });
+          },
+          updates,
+        ),
+      );
+      panel.append(section(title, el("div", { className: "chips" }, ...chips), el("div", { className: "rows" }, ...rows)));
+    }
     return updates;
   }
 }

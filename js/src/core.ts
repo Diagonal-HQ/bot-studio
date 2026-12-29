@@ -45,6 +45,10 @@ export const POSES: Record<State, Pose[]> = {
 const KEYS = "headW,headH,round,taper,visorW,visorH,visorY,eyeW,eyeH,eyeGap,eyeY,eyeTilt,bodyW,bodyH,arms,topSize,sideSize,hue,chroma,light,glow,top,side,eyes,visor,chest,skin".split(",");
 /** Each part's options by their second and third letters, which tell them all apart (`tables.ts` has them in full). */
 const OPTIONS = "onntwiinolpralap onodhoarorol ilouquidotla anascrogar igeaartaon lolaenixeois".split(" ");
+/** Opt-in head shapes by their first two letters (1-indexed): triangle, inverted, diamond, pentagon, hexagon, arch, star, cloud. */
+const HEAD_SHAPES = " trindipehearstcl";
+/** Per-head-shape visor fit in twentieths: scale and y shift. */
+const HEAD_FIT = [20, 0, 14, 4, 14, -4, 14, 0, 16, 2, 17, 0, 18, 2, 13, 1, 16, 0];
 
 export const read = (bot: Bot): Recipe => {
   try {
@@ -195,13 +199,13 @@ export const shape = (bot: Bot, pose: Pose = [], bust = false): [values: number[
     [x, y] = turned(x - 50, (y - 74) * (1 - squash * tipped), tilt * tipped);
     points.push(50 + x, 74 + y + bob * tipped);
   };
+  const bend = (v: number, n: number) => Math.sign(v) * Math.abs(v) ** (2 / n);
   /** What nearly everything is: an ellipse at `n` 2, squarer the higher it goes, narrower at the top with `taper`. */
   const blob = (role: number, cx: number, cy: number, w: number, h: number, n: number, taper = 0, turn = 0, line = 0) => {
     part(role, line);
-    const bend = (v: number) => Math.sign(v) * Math.abs(v) ** (2 / n);
     for (let i = 0; i < 6.25; i += Math.PI / 36) {
-      const v = bend(Math.sin(i));
-      const [x, y] = turned(w * bend(Math.cos(i)) * (1 + taper * v), h * v, turn);
+      const v = bend(Math.sin(i), n);
+      const [x, y] = turned(w * bend(Math.cos(i), n) * (1 + taper * v), h * v, turn);
       dot(cx + x, cy + y);
     }
   };
@@ -222,36 +226,95 @@ export const shape = (bot: Bot, pose: Pose = [], bust = false): [values: number[
   };
 
   const sides = [-1, 1];
+  const head = (HEAD_SHAPES.indexOf(`${o.head}`.slice(0, 2)) + 1) >> 1;
+  const cy = 74 - headH;
+  // Build preset head outline first (x relative to 50) so arms, tops and sides attach to its exact contour.
+  const hp: number[] = [];
+  if (head) {
+    const b = round - 2;
+    for (let i = 0; i < 6.25; i += Math.PI / 36) {
+      const c = Math.cos(i);
+      const s = Math.sin(i);
+      if (head === 6) {
+        const n = s < 0 ? 2 : 3 + round * 1.4;
+        hp.push(bend(c, n), bend(s, n));
+      } else {
+        const n = head < 3 ? 3 : head + 1;
+        const star = head === 7;
+        const amp = (star ? 0.14 : 0.09) + b * 0.02;
+        const r =
+          head < 6
+            ? 1 / Math.cos(Math.acos(-(0.7 + b * 0.05) * Math.cos(n * (i + (Math.PI / 2) * (head === 2 ? -1 : head === 5 ? 0 : 1)))) / n)
+            : 1 - amp + amp * (star ? Math.cos(5 * (i + Math.PI / 2)) : Math.abs(Math.cos(4 * i)) ** 0.7);
+        hp.push(r * c, r * s);
+      }
+    }
+    const [, y0, x1, y1] = bounds(hp);
+    for (let i = 0; i < hp.length; i += 2) {
+      const uy = ((hp[i + 1]! - y0) / (y1 - y0)) * 2 - 1;
+      hp[i] = (headW * hp[i]! * (1 + taper * uy)) / x1;
+      hp[i + 1] = cy + headH * uy;
+    }
+  }
+  /** Topmost `y` (`k=0`) or rightmost `x` from 50 (`k=1`) on the preset head contour. */
+  const edge = (val: number, k: number) => {
+    let best = k ? 0 : cy;
+    for (let i = 0; i < hp.length; i += 2) {
+      const j = (i + 2) % hp.length;
+      const a = hp[i + k]!;
+      const b = hp[j + k]!;
+      if ((a - val) * (b - val) <= 0) {
+        const v = hp[i + 1 - k]! + ((hp[j + 1 - k]! - hp[i + 1 - k]!) * (val - a)) / (b - a || 1);
+        best = k ? Math.max(best, v) : Math.min(best, v);
+      }
+    }
+    return best;
+  };
+  const showBody = !bust && o.body !== false;
+  const showArms = !bust && o.arms !== false;
+  const showFeet = !bust && o.feet !== false;
   const body = bodyW * (1 + squash);
+  const hx = head ? edge(74 - headH * 0.45, 1) : headW * (1 - 0.55 ** round) ** (1 / round) * (1 + taper * 0.55);
   /** The arms are behind the head, or in front of it once raised. */
   const hands = (front: boolean) =>
     sides.forEach((s, i) => {
       const lift = i ? armR : armL;
-      const x = body + arms * 0.375;
+      const x = (showBody ? body : hx) + arms * 0.375;
       // Raised high, a hand comes out past the head so the wave can be seen.
-      if (!bust && lift > 0.75 === front) blob(0, 50 + s * (x + (headW * 0.875 - x) * lift * 0.5), 103 - bodyH - lift * 11, arms * 0.875, arms * (1.25 - Math.abs(lift) * 0.1875), 2.25, 0, -s * lift * 0.5);
+      if (showArms && lift > 0.75 === front) blob(0, 50 + s * (showBody ? x + (headW * 0.875 - x) * lift * 0.5 : x), (showBody ? 103 - bodyH : 74 - headH * 0.45 + bob) - lift * 11, arms * 0.875, arms * (1.25 - Math.abs(lift) * 0.1875), 2.25, 0, -s * lift * 0.5);
     });
-  if (!bust) {
-    for (const s of sides) blob(1, 50 + s * body * 0.5, 102.5, 7, 3.5, 2.5);
+  if (showFeet) for (const s of sides) blob(1, 50 + s * (showBody ? body * 0.5 : headW * 0.3), showBody ? 102.5 : 76, 7, 3.5, 2.5);
+  if (showBody) {
     blob(0, 50, 100 - bodyH + bob * 0.25, body, bodyH - bob * 0.25, 3.5, 0.09375);
     stamp(16 + chest, 50, 100 - bodyH * 0.75 + bob * 0.375, 1, 1);
   }
   hands(false);
 
   tipped = 1;
-  const cy = 74 - headH;
   const cap = top === 7;
   const ears = side === 3;
   const horns = side === 4;
+  const crown = ears || horns;
+  const topX = top === 2 ? headW * 0.4375 : 0;
+  const topY = !head || top === 6 ? cy - headH : edge(topX || (top > 3 ? 6 : 0), 0);
+  const midY = head === 7 ? cy - headH * 0.24 : cy;
+  const baseX = headW * (ears ? 0.625 : horns ? 0.6875 : 1);
+  const sideX = !head ? baseX : Math.min(baseX, edge((crown ? cy - headH * 0.55 : midY) + 2, 1));
+  const sideY = !head ? cy - headH * (ears ? 1 : horns ? 0.625 : 0) : crown ? edge(sideX, 0) + (horns ? 4 : 0) : midY;
   for (const s of sides) {
     // Tops in the middle come once; twins and sprouts are a pair.
-    if (s > 0 || top === 2 || top === 5) stamp(top, 50 + (top === 2 ? s * headW * 0.4375 : 0), cy - headH, s * topSize * (cap ? headW * 0.03125 : 1), topSize, cap ? 0.1875 : 0);
-    stamp(8 + side, 50 + s * headW * (ears ? 0.625 : horns ? 0.6875 : 1), cy - headH * (ears ? 1 : horns ? 0.625 : 0), s * sideSize, sideSize);
+    if (s > 0 || top === 2 || top === 5) stamp(top, 50 + s * topX, topY, s * topSize * (cap ? headW * 0.03125 : 1), topSize, cap ? 0.1875 : 0);
+    stamp(8 + side, 50 + s * sideX, sideY, s * sideSize, sideSize);
   }
-  blob(5, 50, cy, headW, headH, round, taper);
-  const vw = headW * visorW;
-  const vh = headH * visorH;
-  const vy = cy + headH * visorY;
+  if (!head) blob(5, 50, cy, headW, headH, round, taper);
+  else {
+    part(5, 0);
+    for (let i = 0; i < hp.length; i += 2) dot(50 + hp[i]!, hp[i + 1]!);
+  }
+  const fs = HEAD_FIT[head * 2]! / 20;
+  const vw = headW * visorW * fs;
+  const vh = headH * visorH * fs;
+  const vy = cy + headH * (visorY + HEAD_FIT[head * 2 + 1]! / 20);
   const goggles = visor === 3;
   if (goggles) stamp(31, 50, vy, -vw / 8, vh / 8);
   stamp(28 + visor, 50, vy, vw / 8, vh / 8, visor ? 0 : taper * 0.625);
@@ -358,8 +421,8 @@ export const draw = (ctx: CanvasRenderingContext2D, bot: Bot, height: number, po
   // Framed as it stands at rest, with room to move, so every frame lines up.
   let [left, top, right, bottom] = bounds(shape(bot, [], bust)[1].flatMap((part) => part[2]));
   top -= 5;
-  if (!bust) top = Math.min(4, top);
-  bottom += bust ? 5 : 1;
+  if (bottom > 85) top = Math.min(4, top);
+  bottom += bottom < 101 ? 5 : 1;
   const span = Math.max(bottom - top, Math.max(50 - left, right - 50) * 2.16 + 16);
   const [d, parts] = shape(bot, pose, bust);
   const [h, c, l, g] = d.slice(17) as Numbers<10>;

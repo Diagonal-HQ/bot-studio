@@ -6,7 +6,7 @@ import { createServer } from "node:http";
 import { delimiter, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
-import { build } from "esbuild";
+import { build, transform } from "esbuild";
 import { minify } from "terser";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -23,8 +23,16 @@ async function make() {
   writeFileSync("dist/index.js", code);
   // The others share the first file instead of carrying their own copy.
   const extras = ["studio", "styles", "tables", "distinct", "svg", "export"];
-  const shared = { name: "shared", setup: (b) => b.onResolve({ filter: /^\.\/(core|styles|svg|export)\.js$/ }, ({ path }) => ({ path: path === "./core.js" ? "./index.js" : path, external: true })) };
+  const shared = {
+    name: "shared",
+    setup(b) {
+      b.onResolve({ filter: /^\.\/(core|styles|svg|export)\.js$/ }, ({ path }) => ({ path: path === "./core.js" ? "./index.js" : path, external: true }));
+      b.onLoad({ filter: /\.css$/ }, async ({ path }) => ({ contents: (await transform(readFileSync(path, "utf8"), { loader: "css", minify: true })).code, loader: "text" }));
+    },
+  };
   await build({ ...options, entryPoints: extras.map((name) => `js/src/${name}.ts`), plugins: [shared] });
+  const squeezed = await minify(readFileSync("dist/studio.js", "utf8"), { module: true, ecma: 2022, compress: { passes: 4, unsafe_math: true, unsafe_arrows: true, pure_getters: true } });
+  writeFileSync("dist/studio.js", squeezed.code);
   run("tsc", "-p", "js");
   for (const name of ["index", ...extras]) console.log(`${name}.js`.padEnd(12), gzipSync(readFileSync(`dist/${name}.js`), { level: 9 }).length, "bytes zipped");
 }
