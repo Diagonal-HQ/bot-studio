@@ -1,0 +1,51 @@
+namespace studio
+
+test "changes are local until save and a bad paste keeps the current bot" {
+    let initial = botstudio.Recipe.new("Petal")
+    let e = Editor.new(initial)
+    assert e.update(.Finish { name: "neon" }) == .None
+    assert e.update(.Step { index: 27, next: true }) == .None
+    assert e.update(.Toggle { key: "feet" }) == .None
+    assert e.update(.Slide { index: 0, ratio: 1.0 }) == .None
+    let edited = e.recipe().json()
+    assert !e.paste("not a recipe") && e.recipe().json() == edited
+    let d = e.recipe().design()
+    assert d.value(26) == 4.0 && d.value(27) == 1.0 && !d.feet && d.value(0) == 45.0
+    assert e.update(.Ask { request: .Copy }) == .Copy
+    assert e.update(.Revert) == .None && e.recipe().json() == initial.json()
+    assert e.paste(edited) && e.recipe().json() == edited
+    assert e.update(.Ask { request: .Save }) == .Save && e.recipe().json() == edited
+    assert initial.json() != edited
+}
+
+priv fn draw(e: Editor, mut v: ui.View<Msg>) {
+    let width = v.width()
+    let height = v.height()
+    e.view(mut v, width, height)
+}
+
+priv fn on(mut e: Editor, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let _ = e.update(move msg)
+    move cmds
+}
+
+test "the native controls can change an avatar by click and drag at minimum width" {
+    let e = Editor.new(botstudio.Recipe.new("Scout"))
+    let w = ui.Scene.open<Msg>(280, 700.0, 500.0)
+    let sh = ui.Window.headless(.Light)
+    w.prefer(.Instant)
+    let _ = w.step_with(e, mut sh, ui.OutlineText {}, draw)
+    let panel = ui.key("studio").child("body").child("controls")
+    let slider = panel.child("settings-Shape").child("property-0").child("slide")
+    let .Some(r) = w.rect_of(slider) else { assert false; return }
+    assert r.w > 60.0
+    let y = r.y+12.0
+    w.input_with(mut e, .Down { x: r.x+10.0, y }, draw, on)
+    w.input_with(mut e, .Move { x: r.right()-1.0, y }, draw, on)
+    w.input_with(mut e, .Up { x: r.right()-1.0, y }, draw, on)
+    assert e.recipe().design().value(0) == 45.0
+    let .Some(tab) = w.rect_of(panel.child("tabs").child("Colour")) else { assert false; return }
+    w.input_with(mut e, .Down { x: tab.x+6.0, y: tab.y+8.0 }, draw, on)
+    w.input_with(mut e, .Up { x: tab.x+6.0, y: tab.y+8.0 }, draw, on)
+    assert e.section == "Colour"
+}

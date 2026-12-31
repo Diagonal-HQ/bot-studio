@@ -1,0 +1,79 @@
+namespace demo
+
+struct App {
+    editor: studio.Editor
+    request: studio.Request = .None
+    dark: bool
+}
+
+fn draw(app: App, mut v: ui.View<studio.Msg>) {
+    let width = v.width()
+    let height = v.height()
+    app.editor.view(mut v, width, height, app.dark)
+    v.key(.Escape, ui.Mods {}, .Ask { request: .Cancel })
+    v.key(.Enter, ui.Mods { cmd: true }, .Ask { request: .Save })
+}
+
+fn update(mut app: App, move msg: studio.Msg, move cmds: ui.Cmds<studio.Msg>) -> ui.Cmds<studio.Msg> {
+    let action = app.editor.update(move msg)
+    if action != .None { app.request = action }
+    move cmds
+}
+
+fn run() -> u8 needs { ui.WindowHost, std.sys.Env, std.sys.Stdio } {
+    let args = std.os.args()
+    let dark = args.contains("--dark")
+    let snapshot = ""
+    let seed = "Scout"
+    let i = 0u64
+    while i < args.len() {
+        if args[i] == "--snapshot" {
+            i += 1
+            if i >= args.len() { return 2 }
+            snapshot = args[i].clone()
+        } else if args[i] != "--dark" { seed = args[i].clone() }
+        i += 1
+    }
+    let recipe = botstudio.Recipe.parse(seed) ?? botstudio.Recipe.new(seed)
+    let app = App { editor: studio.Editor.new(recipe), dark }
+    let mode: ui.SurfaceMode = if snapshot != "" { .Headless {} }
+        else { .Standard { min_w_pt: 700.0, min_h_pt: 500.0 }}
+    let sh = ui.Window.open(820.0, 580.0, "Bot Studio", if dark { .Dark } else { .Light }, mode)
+    if !sh.is_open() { return 2 }
+    defer sh.close()
+    defer app.editor.release(mut sh)
+    let scene = ui.Scene.open<studio.Msg>(280, 820.0, 580.0)
+    let events = std.buf.filled<ui.engine.HostEvent>(64, ui.engine.HostEvent { kind: 0, mods: 0, a: 0, b: 0, t_ns: 0 })
+    loop {
+        match app.request {
+            .Save => {
+                std.sys.Stdio.write_out("${app.editor.recipe().json()}\n") ?? { return 1 }
+                return 0
+            }
+            .Cancel => return 0
+            .Copy => {
+                app.editor.notice = if sh.clipboard_write(app.editor.recipe().json()) { "Recipe copied" } else { "Clipboard unavailable" }
+                scene.invalidate()
+            }
+            .Paste => {
+                let _ = app.editor.paste(sh.clipboard_read() ?? "")
+                scene.invalidate()
+            }
+            .None => {}
+        }
+        app.request = .None
+        if app.editor.prepare(mut sh) { scene.invalidate() }
+        let frame = scene.step_host_with(app, mut sh, draw)
+        if snapshot != "" {
+            let _ = sh.present_offscreen(mut scene, frame, false)
+            return if sh.screenshot(snapshot) { 0 } else { 1 }
+        }
+        if !(frame is .Idle) { let _ = sh.present(mut scene, frame, scene.wants_frame()) }
+        let batch = std.buf.slice_mut<ui.engine.HostEvent>(mut events, 0, 64)
+        if !sh.poll_inputs_with(100, mut batch, mut scene, mut app, ui.OutlineText {}, draw, update) { return 0 }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } { run() }
+}

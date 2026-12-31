@@ -1,0 +1,137 @@
+namespace studio
+
+/// The host decides where to save the recipe and how to access the clipboard.
+@derive(Copy, Eq)
+pub enum Request { None, Save, Cancel, Copy, Paste }
+
+pub enum Msg {
+    Name { value: str }
+    Page { name: str }
+    Pose { next: bool }
+    Shuffle
+    Reset
+    Revert
+    Colour { index: u64 }
+    Toggle { key: str }
+    Step { index: u64, next: bool }
+    Slide { index: u64, ratio: f32 }
+    Finish { name: str }
+    Ask { request: Request }
+}
+
+priv const POSE_NAMES: [str; 11] = [
+    "Idle", "Blink", "Working 1", "Working 2", "Working 3", "Working 4",
+    "Approval", "Question", "Done", "Failed", "Offline"
+]
+
+pub struct Editor {
+    priv original: botstudio.Recipe
+    priv draft: botstudio.Recipe
+    priv section: str = "Shape"
+    priv pose: u64 = 0
+    priv dirty: bool = true
+    priv slot: ui.ImageId = ui.ImageId.none()
+    pub notice: str = ""
+}
+
+pub fn Editor.new(recipe: botstudio.Recipe) -> Editor {
+    Editor { original: recipe.clone(), draft: recipe.clone() }
+}
+
+pub fn Editor.recipe(e: Editor) -> botstudio.Recipe { e.draft.clone() }
+
+pub fn Editor.paste(mut e: Editor, raw: str) -> bool {
+    let .Some(r) = botstudio.Recipe.parse(raw) else {
+        e.notice = "Paste a version 1 recipe."
+        return false
+    }
+    e.draft = move r
+    e.dirty = true
+    e.notice = "Recipe loaded"
+    true
+}
+
+priv fn cycle(at: u64, count: u64, next: bool) -> u64 {
+    if next { (at+1)%count } else { (at+count-1)%count }
+}
+
+priv fn Editor.step(mut e: Editor, i: u64, next: bool) {
+    if i >= botstudio.FIELDS.len() { return }
+    let key = botstudio.FIELDS[i]
+    let design = e.draft.design()
+    let old = design.value(i)
+    if i >= 21 {
+        let values = botstudio.PARTS[i-21].split(" ")
+        let at = cycle(old.to_u64(), values.len(), next)
+        let _ = e.draft.choose(key, values[at])
+    } else if key != "arms" || design.arms {
+        let range = botstudio.MAX[i] - botstudio.MIN[i]
+        let step = if range > 100.0 { 5.0f64 } else if range > 5.0 { 0.5f64 } else { 0.01f64 }
+        let _ = e.draft.set_number(key, if next { old+step } else { old-step })
+    }
+}
+
+pub fn Editor.update(mut e: Editor, move msg: Msg) -> Request {
+    e.notice = ""
+    match move msg {
+        .Ask { request } => return request
+        .Page { name } => { e.section = name; return .None }
+        .Name { value } => e.draft.seed = value
+        .Pose { next } => e.pose = cycle(e.pose, POSE_NAMES.len(), next)
+        .Shuffle => {
+            let seed = e.draft.seed.clone()
+            e.draft = botstudio.Recipe.new(seed)
+            e.draft.mix = "${std.perf.now_ns()}"
+        }
+        .Reset => e.draft = botstudio.Recipe.new(e.draft.seed)
+        .Revert => e.draft = e.original.clone()
+        .Colour { index } => { let _ = e.draft.tint(index) }
+        .Toggle { key } => {
+            let d = e.draft.design()
+            let visible = match key { "body" => d.body, "arms" => d.arms, "feet" => d.feet, _ => return .None }
+            let _ = e.draft.show(key, !visible)
+        }
+        .Step { index, next } => e.step(index, next)
+        .Slide { index, ratio } => {
+            if index >= botstudio.MIN.len() { return .None }
+            let key = botstudio.FIELDS[index]
+            if key == "arms" && !e.draft.design().arms { return .None }
+            let lo = botstudio.MIN[index]
+            let _ = e.draft.set_number(key, lo + (botstudio.MAX[index]-lo)*ratio.to_f64())
+        }
+        .Finish { name } => { let _ = e.draft.choose("skin", name) }
+    }
+    e.dirty = true
+    .None
+}
+
+/// Call before painting. No rasterisation or upload occurs on unchanged frames.
+pub fn Editor.prepare(mut e: Editor, mut sh: ui.Window) -> bool needs { ui.WindowHost } {
+    if !e.dirty { return false }
+    e.dirty = false
+    let state: botstudio.State = match e.pose {
+        0 | 1 => .Idle
+        2 | 3 | 4 | 5 => .Working
+        6 => .Approval
+        7 => .Question
+        8 => .Done
+        9 => .Failed
+        _ => .Offline
+    }
+    let tick = if e.pose < 2 { e.pose } else { e.pose-2 }
+    let .Some(image) = e.draft.render(324, state, tick) else {
+        e.release(mut sh)
+        e.dirty = false
+        e.notice = "Couldn’t draw the preview."
+        return true
+    }
+    e.slot = sh.replace_image(e.slot, image.pixels.view_of(), image.width, image.height)
+    if e.slot.is_none() { e.notice = "Couldn’t upload the preview." }
+    true
+}
+
+pub fn Editor.release(mut e: Editor, mut sh: ui.Window) needs { ui.WindowHost } {
+    if !e.slot.is_none() { sh.release_image(e.slot) }
+    e.slot = ui.ImageId.none()
+    e.dirty = true
+}

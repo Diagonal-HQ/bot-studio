@@ -46,6 +46,20 @@ Tests check that `core.ts` and `tables.ts` agree, and that the README lists ever
 
 **One timer moves every avatar.** Each is a strip of frames, moved along together. Drawing canvases or SVGs every frame cost 6 to 24 times as much in Safari's engine.
 
+## Native Blood packages
+
+The [Blood workspace](blood/) shares version 1 recipes with the web components. When changing a field, option or pose, update the native tables too. Keep the npm build independent of the Blood toolchain.
+
+For native changes, use Blood 0.0.25 and run the following from the repository root.
+
+```sh
+npm test
+(cd blood && blood pkg fetch --frozen && blood check && blood lint && blood test)
+node js/test/blood.test.mjs
+```
+
+The last command compares the resolved native design with the built JavaScript package for the 2,000 frozen names and for recipes with overrides. Rendering tests run in Blood because the two drawing backends can vary in their antialiasing and finishes.
+
 ## Background
 
 Bot Studio began in [Blood](https://blood-lang.org), compiled to WebAssembly. Plain JavaScript draws the same bots in 600 bytes less, starts sooner, and works on sites that don't allow WebAssembly.

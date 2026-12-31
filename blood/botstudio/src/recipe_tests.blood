@@ -1,0 +1,70 @@
+namespace botstudio
+
+test "v1 assigns the same traits to names and UTF-8 seeds" {
+    let x = Recipe.new("Diagonal").design().spec
+    assert x[0] == 41.32 && x[1] == 31.144 && x[2] == 5.727 && x[3] == 0.011
+    assert x[17] == 92.0 && x[22] == 5.0 && x[23] == 2.0 && x[24] == 2.0
+    let y = Recipe.new("🧪").design().spec
+    assert y[0] == 42.871 && y[1] == 24.684 && y[21] == 4.0 && y[22] == 5.0
+    let r = Recipe.new("Scout")
+    let before = r.design()
+    assert r.choose("top", "sprout")
+    let after = r.design()
+    assert after.spec[21] == 5.0 && after.spec[0] == before.spec[0] && after.spec[17] == before.spec[17]
+}
+
+test "a saved recipe keeps whitespace, a shuffle and unknown options" {
+    let r = Recipe.parse(r#"{"v":1,"seed":" Scout ","mix":"🎉","o":{"eyes":"slant","feet":false,"headW":500,"custom":[1,"x"]}}"#) ?? {assert false; return}
+    let d = r.design()
+    assert d.spec[23] == 5.0 && d.spec[0] == 45.0 && !d.feet
+    assert r.tint(4)
+    let back = Recipe.parse(r.json()) ?? { assert false; return }
+    assert back.seed==" Scout " && back.mix=="🎉" && back.value("custom")==r#"[1,"x"]"#
+    assert back.design().spec[17] == 285.0
+    assert !r.tint(13) && !r.choose("top", "unknown")
+    assert r.set_number("taper", -0.0125) && r.design().spec[3] == -0.012
+    assert r.set_number("arms", 6.5) && r.show("arms", true)
+    assert r.design().spec[14] == 6.5 && r.design().arms
+    assert r.show("arms", false) && !r.design().arms
+    assert r.show("arms", true) && r.design().arms
+}
+
+test "invalid imports fail without changing the recipe version" {
+    for raw in ["", "{}", "[]", r#"{"v":2,"seed":"a"}"#, r#"{"seed":3}"#, r#"{"seed":"x","o":true}"#] {
+        assert Recipe.parse(raw).is_none()
+    }
+    assert Recipe.parse(r#"{"seed":"abc"}"#).is_some()
+}
+
+test "every state and finish produces transparent artwork with visible pixels" {
+    let bot = Recipe.new("Finch")
+    for skin in PARTS[5].split(" ") {
+        assert bot.choose("skin", skin)
+        for state in [State.Idle, .Working, .Approval, .Question, .Done, .Failed, .Offline] {
+            let frames = match state { .Idle => 2u64, .Working => 4u64, _ => 1u64 }
+            for i in 0..frames {
+                let .Some(image) = bot.render(54, state, i) else { assert false; return }
+                assert image.width == 50 && image.height == 54 && image.pixels.len() == 50*54*4
+                let coverage = 0u64
+                for p in 0..2700u64 { if image.pixels[p*4+3] > 0 { coverage += 1 }}
+                assert coverage > 420 && coverage < 2700
+            }
+        }
+    }
+    assert bot.render(0).is_none() && bot.render(2049).is_none()
+    assert bot.svg(.Working, 0) != bot.svg(.Working, 1)
+    assert bot.svg(.Working, 0) == bot.svg(.Working, 4)
+}
+
+test "head presets fit with or without limbs and user data never becomes SVG" {
+    let bot = Recipe.new("<script> & '")
+    for head in PARTS[6].split(" ") {
+        assert bot.choose("head", head)
+        for visible in [true, false] {
+            for key in ["body", "arms", "feet"] { assert bot.show(key, visible) }
+            let doc = bot.svg(.Question)
+            assert doc.starts_with("<svg ") && doc.ends_with("</svg>")
+            assert !doc.contains("script") && !doc.contains("NaN") && !doc.contains("Infinity")
+        }
+    }
+}

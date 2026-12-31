@@ -1,0 +1,216 @@
+namespace botstudio
+
+// Parts run from back to front in a 100-unit-wide frame. The head pivots
+// at the neck (50, 74). Stamp coordinates in SHAPES are in eighths.
+@derive(Copy)
+priv struct Joint { x: f64, y: f64 }
+priv struct Part { role: u64, stroke: f64 = 0.0, points: Vec<Joint> = [] }
+priv struct Machine {
+    pieces: Vec<Part> = []
+    tilt: f64 = 0.0
+    squash: f64 = 0.0
+    bob: f64 = 0.0
+}
+priv fn rotate_point(x: f64, y: f64, theta: f64) -> Joint {
+    if theta == 0.0 { return Joint { x, y }}
+    let (sn, cs) = std.f64.sin_cos(theta)
+    Joint { x: x*cs-y*sn, y: x*sn+y*cs }
+}
+
+priv fn Machine.place(m: Machine, x: f64, y: f64) -> Joint {
+    let point = rotate_point(x-50.0, (y-74.0)*(1.0-m.squash), m.tilt)
+    Joint { x: point.x+50.0, y: point.y+74.0+m.bob }
+}
+
+priv fn superellipse(v: f64, power: f64) -> f64 {
+    if v.abs() < 0.000000001 { return 0.0 }
+    let a = std.f64.pow(v.abs(), 2.0/power)
+    if v < 0.0 { -a } else { a }
+}
+
+priv fn Machine.rounded(mut m: Machine, role: u64, x: f64, y: f64, w: f64, h: f64, n: f64, taper: f64 = 0.0, angle: f64 = 0.0, stroke: f64 = 0.0) {
+    let part = Part { role, stroke }
+    for i in 0..72u64 {
+        let (s, c) = std.f64.sin_cos(i.to_f64()*std.f64.PI/36.0)
+        let down = superellipse(s, n)
+        let rotated = rotate_point(w*superellipse(c, n)*(1.0+taper*down), h*down, angle)
+        part.points.push(m.place(x+rotated.x, y+rotated.y))
+    }
+    m.pieces.push(move part)
+}
+
+priv fn Machine.feature(mut m: Machine, index: u64, x: f64, y: f64, sx: f64, sy: f64, taper: f64 = 0.0) {
+    let i = 0u64
+    while i<SHAPES.len() {
+        let kind = SHAPES[i].to_u64()
+        let role = SHAPES[i+1].to_u64()
+        let stroke = SHAPES[i+2].to_f64()/8.0
+        let count = SHAPES[i+3].to_u64()
+        i += 4
+        if kind == index {
+            if count == 0 {
+                let px = x+sx*SHAPES[i].to_f64()/8.0
+                let py = y+sy*SHAPES[i+1].to_f64()/8.0
+                m.rounded(role, px, py, sx*SHAPES[i+2].to_f64()/8.0, sy*SHAPES[i+3].to_f64()/8.0,
+                    SHAPES[i+4].to_f64()/8.0, taper, sx*SHAPES[i+5].to_f64()/8.0, stroke)
+            } else {
+                let part = Part { role, stroke }
+                for j in 0..count {
+                    let px = x+sx*SHAPES[i+2*j].to_f64()/8.0
+                    let py = y+sy*SHAPES[i+2*j+1].to_f64()/8.0
+                    part.points.push(m.place(px, py))
+                }
+                m.pieces.push(move part)
+            }
+        }
+        i += if count == 0 { 6u64 } else { 2*count }
+    }
+}
+
+priv fn helmet(d: Design) -> Vec<Joint> {
+    let shape = d.spec[27].to_u64()
+    let points: Vec<Joint> = []
+    if shape == 0 { return points }
+    let n = d.spec[2]-2.0
+    let low = 10.0f64
+    let high = -10.0f64
+    let right = 0.0f64
+    for i in 0..72u64 {
+        let angle = i.to_f64()*std.f64.PI/36.0
+        let (s, c) = std.f64.sin_cos(angle)
+        let point = Joint { x: c, y: s }
+        if shape == 6 {
+            let power = if s < 0.0 { 2.0f64 } else { 3.0+1.4*d.spec[2] }
+            point = Joint { x: superellipse(c, power), y: superellipse(s, power) }
+        } else {
+            let count = if shape < 3 { 3.0f64 } else { shape.to_f64()+1.0 }
+            let r = if shape < 6 {
+                let offset = if shape == 2 { -1.0f64 } else if shape == 5 { 0.0f64 } else { 1.0f64 }
+                let wave = std.f64.cos(count*(angle+std.f64.PI*0.5*offset))
+                1.0/std.f64.cos(std.f64.acos(-(0.7+0.05*n)*wave)/count)
+            } else {
+                let rise = (if shape == 7 { 0.14f64 } else { 0.09f64 })+0.02*n
+                let wave = if shape == 7 { std.f64.cos(5.0*(angle+std.f64.PI/2.0)) }
+                    else { std.f64.pow(std.f64.cos(4.0*angle).abs(), 0.7) }
+                1.0-rise+rise*wave
+            }
+            point = Joint { x: r*c, y: r*s }
+        }
+        low = std.num.min(low, point.y)
+        high = std.num.max(high, point.y)
+        right = std.num.max(right, point.x)
+        points.push(point)
+    }
+    for point in mut points {
+        let y = 2.0*(point.y-low)/(high-low)-1.0
+        point.x = d.spec[0]*point.x*(1.0+d.spec[3]*y)/right
+        point.y = 74.0-d.spec[1]+d.spec[1]*y
+    }
+    points
+}
+
+priv fn edge_of(points: Vec<Joint>, value: f64, side: bool, cy: f64) -> f64 {
+    let best = if side { 0.0f64 } else { cy }
+    for i in 0..points.len() {
+        let a = points[i]
+        let b = points[(i+1)%points.len()]
+        let x = if side { a.y } else { a.x }
+        let y = if side { b.y } else { b.x }
+        if (x-value)*(y-value) > 0.0 { continue }
+        let k = if x == y { 0.0f64 } else { (value-x)/(y-x) }
+        if side { best = std.num.max(best, a.x+(b.x-a.x)*k) }
+        else { best = std.num.min(best, a.y+(b.y-a.y)*k) }
+    }
+    best
+}
+
+priv fn Machine.hands(mut m: Machine, d: Design, width: f64, top: bool, pose: [f64; 12]) {
+    if !d.arms { return }
+    let v = d.spec
+    for side in [-1.0f64, 1.0] {
+        let lift = if side < 0.0 { pose[8] } else { pose[9] }
+        if (lift > 0.75) != top { continue }
+        let reach = width+0.375*v[14]
+        let x = 50.0+side*(if d.body { reach+(0.875*v[0]-reach)*lift*0.5 } else { reach })
+        let y = if d.body { 103.0-v[13] } else { 74.0-0.45*v[1]+pose[0] }
+        m.rounded(0, x, y-11.0*lift, 0.875*v[14], v[14]*(1.25-0.1875*lift.abs()), 2.25, 0.0, -side*lift*0.5)
+    }
+}
+
+priv fn anatomy(d: Design, frame: u64) -> Machine {
+    let m = Machine {}
+    let v = d.spec
+    let pose: [f64; 12] = [0.0; 12]
+    for i in 0..12u64 { pose[i] = POSES[(frame%11)*12+i]/20.0 }
+    let side_parts = [-1.0f64, 1.0]
+    let body_w = v[12]*(1.0+pose[1])
+    let head = helmet(d)
+    let cy = 74.0-v[1]
+    let shape = v[27].to_u64()
+    let body_edge = if d.body { body_w } else if shape != 0 { edge_of(head, 74.0-0.45*v[1], true, cy) }
+        else { v[0]*std.f64.pow(1.0-std.f64.pow(0.55, v[2]), 1.0/v[2])*(1.0+0.55*v[3]) }
+    if d.feet {
+        for sign in side_parts {
+            m.rounded(1, 50.0+sign*(if d.body { 0.5*body_w } else { 0.3*v[0] }), if d.body { 102.5 } else { 76.0 }, 7.0, 3.5, 2.5)
+        }
+    }
+    if d.body {
+        m.rounded(0, 50.0, 100.0-v[13]+0.25*pose[0], body_w, v[13]-0.25*pose[0], 3.5, 0.09375)
+        m.feature(16+v[25].to_u64(), 50.0, 100.0-0.75*v[13]+0.375*pose[0], 1.0, 1.0)
+    }
+    m.hands(d, body_edge, false, pose)
+    m.tilt = pose[2]
+    m.squash = pose[1]
+    m.bob = pose[0]
+    let top = v[21].to_u64()
+    let side = v[22].to_u64()
+    let ears = side == 3 || side == 4
+    let twin = if top == 2 { 0.4375*v[0] } else { 0.0f64 }
+    let attach = if shape != 0 && top != 6 { edge_of(head, if twin > 0.0 { twin } else if top > 3 { 6.0 } else { 0.0 }, false, cy) } else { cy-v[1] }
+    let middle = if shape == 7 { cy-0.24*v[1] } else { cy }
+    let mount = v[0]*(if side == 3 { 0.625f64 } else if side == 4 { 0.6875f64 } else { 1.0f64 })
+    let span = if shape == 0 { mount } else { std.num.min(mount, edge_of(head, 2.0+if ears { cy-0.55*v[1] } else { middle }, true, cy)) }
+    let level = if shape != 0 { if ears { edge_of(head, span, false, cy)+if side == 4 { 4.0f64 } else { 0.0f64 }} else { middle }}
+        else { cy-v[1]*(if side == 3 { 1.0f64 } else if side == 4 { 0.625f64 } else { 0.0f64 }) }
+    for sign in side_parts {
+        if sign > 0.0 || top == 2 || top == 5 {
+            let factor = if top == 7 { 0.03125*v[0] } else { 1.0f64 }
+            m.feature(top, 50.0+sign*twin, attach, sign*v[15]*factor, v[15], if top == 7 { 0.1875 } else { 0.0 })
+        }
+        m.feature(8+side, 50.0+sign*span, level, sign*v[16], v[16])
+    }
+    if shape == 0 { m.rounded(5, 50.0, cy, v[0], v[1], v[2], v[3]) }
+    else {
+        let shell = Part { role: 5 }
+        for pt in head { shell.points.push(m.place(50.0+pt.x, pt.y)) }
+        m.pieces.push(move shell)
+    }
+    let size = MASK[2*shape]/20.0
+    let visor_w = v[0]*v[4]*size
+    let visor_h = v[1]*v[5]*size
+    let visor_y = cy+v[1]*(v[6]+MASK[2*shape+1]/20.0)
+    let goggles = v[24] == 3.0
+    if goggles { m.feature(31, 50.0, visor_y, -visor_w/8.0, visor_h/8.0) }
+    m.feature(28+v[24].to_u64(), 50.0, visor_y, visor_w/8.0, visor_h/8.0, if v[24] == 0.0 { 0.625*v[3] } else { 0.0 })
+    for sign in side_parts {
+        let gap = if goggles { 0.46875*visor_w } else { std.num.min(v[9], visor_w-v[7]-2.5) }
+        let x = 50.0+sign*gap+pose[6]
+        let y = visor_y+v[10]*visor_h*0.6255+0.75*pose[7]
+        if pose[10] != 0.0 {
+            m.feature(24+pose[10].to_u64(), x, y, std.num.max(1.0f64, v[7]*0.25), 1.0)
+        } else {
+            let which = v[23].to_u64()
+            let rx = if which == 3 { 1.25*v[7] } else if which == 4 { 0.875*v[7] } else { v[7] }
+            let ry = if which == 1 { 1.125*v[7] } else if which == 3 { 0.8125*v[7] } else if which == 4 { 0.875*v[7] } else { v[8] }
+            let opening = ry*(1.0+pose[5]*(if sign > 0.0 { 0.1875f64 } else { -0.25f64 }))*(1.0+pose[3])
+            let height = std.num.max(1.125f64, std.num.min(opening, 0.875*visor_h))
+            let angle = sign*(v[11]+if which == 5 { 0.375f64 } else { 0.0f64 })
+            m.rounded(3, x, y, rx*(1.0+pose[4]), height, if which == 2 { 6.0 } else if which == 3 { 3.0 } else { 2.25 }, 0.0, angle)
+        }
+    }
+    m.tilt = 0.0
+    m.squash = 0.0
+    m.bob = 0.0
+    m.hands(d, body_edge, true, pose)
+    m
+}

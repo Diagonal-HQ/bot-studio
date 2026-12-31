@@ -1,0 +1,177 @@
+namespace botstudio
+
+// Only numeric geometry and known paint roles enter the SVG.
+priv fn ink_rgb(l: f64, c: f64, h: f64) -> u32 {
+    let rgba = color.parse_oklch("oklch($l $c $h)") ?? 0x8b92abffu32
+    rgba >> 8
+}
+
+priv fn colour_css(l: f64, c: f64, h: f64, off: bool) -> str {
+    let ink = ink_rgb(if off { l*0.75 } else { l }, if off { c*0.1 } else { c }, h)
+    let r = (ink >> 16)&255
+    let g = (ink >> 8)&255
+    let b = ink&255
+    "rgb($r,$g,$b)"
+}
+
+priv fn Design.colours(d: Design, frame: u64) -> Vec<str> {
+    let x = d.spec
+    let l = x[19]
+    let c = x[18]
+    let h = x[17]
+    let glow = x[20]
+    let off = frame == 10
+    [
+        colour_css(l, c, h, off), colour_css(l-0.17, c, h-8.0, off), colour_css(l-0.3, c, h-12.0, off),
+        colour_css(std.num.min(l+0.13, 1.0f64), c*0.75, h, off), colour_css(0.88, 0.10, 75.0, off),
+        colour_css(0.8, 0.15, glow, off), colour_css(0.17, 0.03, 300.0, off), colour_css(0.15, 0.03, 260.0, off),
+        colour_css(0.32, 0.04, 260.0, off), colour_css(0.93, 0.07, glow, off),
+        colour_css(0.75, 0.14, glow, off), colour_css(1.0, 0.0, 0.0, off)
+    ]
+}
+
+priv fn part_path(piece: Part) -> str {
+    let d = "M"
+    for point in piece.points {
+        let x = (point.x*10.0).round().to_i64()
+        let y = (point.y*10.0).round().to_i64()
+        d.push("$x $y ")
+    }
+    if piece.stroke == 0.0 { d.push("Z") }
+    d
+}
+
+priv fn gradient(id: str, ink: Vec<str>, stops: [u64; 3]) -> str {
+    let top = ink[stops[0]]
+    let middle = ink[stops[1]]
+    let bottom = ink[stops[2]]
+    "<linearGradient id=\"$id\" x1=\"0\" x2=\"0\" y1=\"0\" y2=\"1\"><stop stop-color=\"$top\"/><stop offset=\"0.5\" stop-color=\"$middle\"/><stop offset=\"1\" stop-color=\"$bottom\"/></linearGradient>"
+}
+
+priv fn paint_svg(d: Design, frame: u64) -> str {
+    let idle = anatomy(d, 0)
+    let span = 0.0f64
+    let top = 100.0f64
+    let base = 0.0f64
+    for part in idle.pieces {
+        for p in part.points {
+            span = std.num.max(span, (p.x-50.0).abs())
+            top = std.num.min(top, p.y)
+            base = std.num.max(base, p.y)
+        }
+    }
+    top -= 5.0
+    if base > 85.0 { top = std.num.min(4.0f64, top) }
+    base += if base < 101.0 { 5.0f64 } else { 1.0f64 }
+    let height = std.num.max(base-top, 2.16*span+16.0)
+    let h = (height*10.0).to_i64()
+    let w = (height*10.0/1.08).to_i64()
+    let left = 500i64-w/2
+    let start = ((base+top-height)*5.0).to_i64()
+    let style = d.spec[26].to_u64()
+    let ink = d.colours(frame)
+    let svg_text = "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"$left $start $w $h\" stroke-linejoin=\"round\" stroke-linecap=\"round\"><defs>"
+    svg_text.push(gradient("body", ink, [3, 0, 1]))
+    svg_text.push(gradient("glass", ink, [8, 7, 7]))
+    svg_text.push(gradient("light", ink, [9, 5, 10]))
+    svg_text.push("</defs>")
+    let machine = anatomy(d, frame)
+    for part in machine.pieces {
+        let path = part_path(part)
+        let role = part.role
+        let col = if role == 3 { 9u64 } else if role == 2 { 7u64 } else if role == 4 { 5u64 } else if role == 1 { 6u64 } else { 0u64 }
+        let filled = part.stroke == 0.0
+        let wide = if !filled { part.stroke*10.0 } else if role == 3 { 0.0f64 } else if role == 2 { 22.0f64 } else { 40.0f64 }
+        let shade = if style != 0 || role == 1 || role == 3 { ink[col].clone() }
+            else if role == 2 { "url(#glass)" } else if role == 4 { "url(#light)" } else { "url(#body)" }
+        let outline = ink[if role == 3 { 9u64 } else { 6u64 }]
+        let stroke = (wide+0.5).to_u64()
+        let fill = if filled { shade.clone() } else { "none" }
+        if style == 4 {
+            let edge = ink[if role == 3 { 9u64 } else if role == 1 || role == 2 { 5u64 } else { 0u64 }]
+            let center = if filled { outline } else { "none" }
+            svg_text.push("<path d=\"$path\" stroke=\"$edge\" stroke-width=\"69\" opacity=\"0.1\" fill=\"$center\"/>")
+            svg_text.push("<path d=\"$path\" stroke=\"$edge\" stroke-width=\"25\" fill=\"$center\"/>")
+        } else if style == 2 {
+            let center = if role == 2 || role == 3 || role == 1 { fill.clone() } else { "#fffcf0" }
+            svg_text.push("<path d=\"$path\" stroke=\"#36334b\" stroke-width=\"21\" fill=\"$center\"/>")
+            svg_text.push("<path d=\"$path\" stroke=\"${ink[col]}\" stroke-width=\"12\" transform=\"translate(7,-6)\" fill=\"none\"/>")
+        } else if style == 5 {
+            svg_text.push("<path d=\"$path\" stroke=\"${ink[5]}\" stroke-width=\"26\" fill=\"none\" transform=\"translate(24,9)\"/>")
+            svg_text.push("<path d=\"$path\" stroke=\"$outline\" stroke-width=\"23\" fill=\"$fill\" fill-opacity=\"0.88\"/>")
+        } else {
+            if role == 3 && style == 0 {
+                svg_text.push("<path d=\"$path\" fill=\"none\" stroke=\"${ink[10]}\" stroke-width=\"${stroke+44}\" opacity=\"0.36\"/>")
+            }
+            if filled && role != 2 && role != 3 {
+                svg_text.push("<path d=\"$path\" fill=\"$outline\" stroke=\"$outline\" stroke-width=\"$stroke\"/>")
+                svg_text.push("<path d=\"$path\" fill=\"$fill\"/>")
+            } else {
+                svg_text.push("<path d=\"$path\" fill=\"$fill\" stroke=\"$outline\" stroke-width=\"$stroke\"/>")
+            }
+            if role == 5 && style == 0 {
+                let x = (500.0-d.spec[0]*5.0).to_i64()
+                let y = ((74.0-d.spec[1]*1.74)*10.0).to_i64()
+                if d.spec[27] == 0.0 {
+                    svg_text.push("<path d=\"M$x $y l64 -19\" fill=\"none\" stroke=\"white\" stroke-width=\"27\" opacity=\"0.64\"/>")
+                }
+            }
+        }
+    }
+    svg_text.push("</svg>")
+    svg_text
+}
+
+@derive(Copy, Eq)
+pub enum State { Idle, Working, Approval, Question, Done, Failed, Offline }
+
+/// Use a shared clock for animated avatars. Tick 1 is the idle blink.
+pub fn State.pose(state: State, tick: u64 = 0) -> u64 {
+    match state {
+        .Idle => tick%2
+        .Working => 2+tick%4
+        .Approval => 6
+        .Question => 7
+        .Done => 8
+        .Failed => 9
+        .Offline => 10
+    }
+}
+
+pub struct Avatar {
+    pub width: u64
+    pub height: u64
+    pub pixels: Vec<u8>
+}
+
+/// Vector artwork. Pixel styling is applied when rasterising.
+pub fn Recipe.svg(r: Recipe, state: State = .Idle, tick: u64 = 0) -> str {
+    paint_svg(r.design(), state.pose(tick))
+}
+
+/// Straight RGBA8 for ui.Window.replace_image. Cache by recipe, pose and size.
+pub fn Recipe.render(r: Recipe, height: u64, state: State = .Idle, tick: u64 = 0) -> Option<Avatar> {
+    if height < 2 || height > 2048 { return .None }
+    let width = height*100/108
+    let d = r.design()
+    let doc = paint_svg(d, state.pose(tick))
+    if d.spec[26] != 3.0 {
+        let surface = svg.render(doc, width, height) ?? { return .None }
+        return .Some(Avatar { width, height, pixels: surface.pixels })
+    }
+    let pixel = svg.render(doc, 24, 26) ?? { return .None }
+    let out = std.bytes.Bytes.with_capacity(height*width*4)
+    let data = pixel.pixels.view_of()
+    for y in 0..height {
+        for x in 0..width {
+            let i = (y*26/height*24+x*24/width)*4
+            out.push_bytes(data[i..i+4])
+        }
+    }
+    .Some(Avatar { width, height, pixels: out.into_vec() })
+}
+
+pub fn palette_rgb(index: u64) -> u32 {
+    let i = (index%(PALETTE.len()/3))*3
+    ink_rgb(PALETTE[i+2], PALETTE[i+1], PALETTE[i])
+}

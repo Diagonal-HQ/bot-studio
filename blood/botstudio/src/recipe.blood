@@ -1,0 +1,102 @@
+namespace botstudio
+
+// Preserve unknown overrides, including their JSON types, across an edit.
+// Only validated JSON nodes or values written by the encoder enter this list.
+priv struct Change { key: str, encoded: str }
+
+pub struct Recipe {
+    pub seed: str
+    pub mix: str = ""
+    priv overrides: Vec<Change> = []
+}
+
+pub fn Recipe.new(seed: str) -> Recipe { Recipe { seed: seed.clone() } }
+
+/// Read a v1 recipe. Whitespace and non-ASCII bytes are part of a name.
+pub fn Recipe.parse(raw: str) -> Option<Recipe> {
+    let doc = std.json.Doc.parse(raw) ?? { return .None }
+    let root = doc.root()
+    if root.get("v") is .Some(version) && version.as_u64() != .Some(1u64) { return .None }
+    let .Some(field) = root.get("seed") else { return .None }
+    let .Some(seed) = field.as_str() else { return .None }
+    let r = Recipe.new(seed)
+    if root.get("mix") is .Some(mix) {
+        let .Some(value) = mix.as_str() else { return .None }
+        r.mix = value.clone()
+    }
+    if root.get("o") is .Some(changes) {
+        if !changes.is_object() { return .None }
+        let keys = Set.new<str>()
+        let fields = changes.fields()
+        while fields.next(changes) is .Some(entry) {
+            let key = entry.key_str()
+            let raw_value = std.text.from_utf8_slice(entry.value.raw_bytes()) ?? { return .None }
+            if !keys.insert(key.clone()) { return .None }
+            r.overrides.push(Change { key: key.clone(), encoded: raw_value })
+        }
+    }
+    .Some(r)
+}
+
+pub fn Recipe.json(r: Recipe) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    w.field("v", 1u64)
+    w.field_str("seed", r.seed)
+    if !r.mix.is_empty() { w.field_str("mix", r.mix) }
+    if !r.overrides.is_empty() {
+        w.key("o")
+        w.begin_object()
+        for item in r.overrides { w.field_raw(item.key, item.encoded) ?? { continue }}
+        w.end_object()
+    }
+    w.end_object()
+    w.finish()
+}
+
+priv fn Recipe.put(mut r: Recipe, key: str, encoded: str) {
+    r.clear(key)
+    r.overrides.push(Change { key: key.clone(), encoded: encoded.clone() })
+}
+
+pub fn Recipe.clear(mut r: Recipe, key: str) {
+    r.overrides.retain { item => item.key != key }
+}
+
+fn Recipe.value(r: Recipe, key: str) -> str {
+    for item in r.overrides { if item.key == key { return item.encoded.clone() }}
+    ""
+}
+
+pub fn Recipe.set_number(mut r: Recipe, key: str, value: f64) -> bool {
+    if !value.is_finite() { return false }
+    for i in 0..MIN.len() {
+        if FIELDS[i] != key { continue }
+        r.put(key, std.json.encode(rounded(std.num.clamp(value, MIN[i], MAX[i]))))
+        return true
+    }
+    false
+}
+
+pub fn Recipe.choose(mut r: Recipe, key: str, choice: str) -> bool {
+    for i in 0..PARTS.len() {
+        if FIELDS[21+i] != key || !PARTS[i].split(" ").contains(choice) { continue }
+        if key == "head" && choice == "default" { r.clear(key) }
+        else { r.put(key, std.json.encode(choice)) }
+        return true
+    }
+    false
+}
+
+pub fn Recipe.show(mut r: Recipe, key: str, visible: bool) -> bool {
+    if key != "body" && key != "arms" && key != "feet" { return false }
+    if !visible { r.put(key, "false") }
+    else if r.value(key) == "false" { r.clear(key) }
+    true
+}
+
+pub fn Recipe.tint(mut r: Recipe, index: u64) -> bool {
+    if index >= PALETTE.len()/3 { return false }
+    for j in 0..3u64 { let _ = r.set_number(FIELDS[17+j], PALETTE[index*3+j]) }
+    true
+}
