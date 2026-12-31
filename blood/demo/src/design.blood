@@ -1,0 +1,13 @@
+namespace demo.design
+
+// One resolved design per argument, for checking against dist/tables.js.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        for i in 0..args.len() {
+            let .Some(recipe) = botstudio.Recipe.parse(args[i]) else { return 2 }
+            std.sys.Stdio.write_out("${recipe.design().json()}\n") ?? { return 1 }
+        }
+        0
+    }
+}

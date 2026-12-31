@@ -1,0 +1,103 @@
+namespace botstudio
+
+// Version 1 draws an independent sequence for each trait, seeded with its
+// UTF-8 key, the name and an optional shuffle. Match Math.round at ties.
+priv fn rounded(n: f64) -> f64 { std.f64.floor(n*1000.0+0.5)/1000.0 }
+
+priv fn Dice.new(key: str, r: Recipe) -> Dice {
+    let full = if r.mix.is_empty() { "$key\x00${r.seed}" } else { "$key\x00${r.seed}/${r.mix}" }
+    Dice { n: seed_hash(full) }
+}
+
+@derive(Copy)
+priv struct Dice { n: u32 }
+
+@overflow(wrap)
+priv fn seed_hash(text: str) -> u32 {
+    let n = 2166136261u32
+    for i in 0..text.len() { n = (n ^ text.byte(i).to_u32())*16777619 }
+    n
+}
+
+@overflow(wrap)
+priv fn Dice.next(mut d: Dice) -> f64 {
+    d.n += 2654435769u32
+    let v = d.n
+    v = (v ^ (v >> 16))*569420461u32
+    v = (v ^ (v >> 15))*1935289751u32
+    (v ^ (v >> 15)).to_f64()/4294967296.0
+}
+
+priv fn Recipe.pick(r: Recipe, key: str, n: u64) -> u64 {
+    let dice = Dice.new(key, r)
+    (dice.next()*n.to_f64()).to_u64()
+}
+
+pub struct Design {
+    priv spec: [f64; 28] = [0.0; 28]
+    body: bool = true
+    arms: bool = true
+    feet: bool = true
+}
+
+pub fn Recipe.design(r: Recipe) -> Design {
+    let type_ix = r.pick("archetype", 10)
+    let hue = r.pick("colour", 13)*3
+    let glow = [215.0f64, 215.0, 215.0, 175.0, 95.0, 330.0]
+    let d = Design { body: r.value("body") != "false", arms: r.value("arms") != "false", feet: r.value("feet") != "false" }
+    for i in 0..21u64 {
+        let key = FIELDS[i]
+        let raw = r.value(key)
+        let n = 0.0f64
+        if i < 17 {
+            let dice = Dice.new(key, r)
+            let spread = std.f64.sqrt(-2.0*std.f64.ln(dice.next()+0.0000000009313225746154785))*std.f64.cos(6.2831853*dice.next())
+            n = RULES[(3+type_ix)*17+i]+std.num.clamp(spread, -2.0, 2.0)*RULES[i]
+        } else if i == 20 { n = glow[r.pick(key, 6)] }
+        else { n = PALETTE[hue+i-17] }
+        if raw != "" { n = std.num.parse_f64(raw) ?? n }
+        n = std.num.clamp(n, MIN[i], MAX[i])
+        d.spec[i] = rounded(n)
+    }
+    for i in 21..28u64 {
+        let key = FIELDS[i]
+        let value = std.json.decode<str>(r.value(key)) ?? ""
+        let options = PARTS[i-21].split(" ")
+        let choice = options.index_of(value) ?? options.len()
+        if choice >= options.len() {
+            if i >= 26 { choice = 0 }
+            else {
+                let group = if i == 25 { "00123" } else { DEFAULTS[type_ix*4+i-21] }
+                choice = group.byte(r.pick(key, group.len())).to_u64()-48
+                if i == 22 && (choice == 3 || choice == 4) && d.spec[21] > 1.0 && d.spec[21] != 3.0 { choice = 0 }
+            }
+        }
+        d.spec[i] = choice.to_f64()
+    }
+    d
+}
+
+/// Numeric controls and part indices follow FIELDS in tables.blood.
+pub fn Design.value(d: Design, index: u64) -> f64 {
+    if index < d.spec.len() { d.spec[index] } else { 0.0 }
+}
+
+/// The resolved values from the web package's design() API.
+pub fn Design.json(d: Design) -> str {
+    let w = std.json.Writer.new()
+    w.begin_object()
+    for i in 0..MIN.len() {
+        if i == 14 && !d.arms { w.field("arms", false) }
+        else { w.field(FIELDS[i], d.spec[i]) }
+    }
+    for i in 0..PARTS.len() {
+        let choice = d.spec[21+i].to_u64()
+        if i == 6 && choice == 0 { continue }
+        let options = PARTS[i].split(" ")
+        w.field_str(FIELDS[21+i], options[choice])
+    }
+    if !d.body { w.field("body", false) }
+    if !d.feet { w.field("feet", false) }
+    w.end_object()
+    w.finish()
+}

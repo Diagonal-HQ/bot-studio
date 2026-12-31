@@ -24,6 +24,7 @@
   <a href="#customisation">Customisation</a> ·
   <a href="#api-reference">API reference</a> ·
   <a href="#frameworks">Frameworks</a> ·
+  <a href="blood/">Native Blood</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
 
@@ -50,6 +51,7 @@ Bot Studio turns any text, such as a name or an ID, into a robot. The same text 
 - **An editor included.** Shuffle, variations, head shapes, body/arms/feet toggles, sliders with number inputs, dragging, undo and redo, from the keyboard too.
 - **Downloads.** Save a bot as an SVG, PNG, JPEG or animated GIF, or copy it as a self-contained code snippet, all made in the browser.
 - **Works anywhere.** Standard web components for any framework, plus canvas and SVG, in browsers and Node.
+- **Native Blood.** [Draw and edit the same recipes in a desktop app](blood/). The Blood packages are separate from the npm bundle.
 - **Accessible.** Avatars are named for screen readers and keep still for people who ask for less motion.
 
 ## Contents
